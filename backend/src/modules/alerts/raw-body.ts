@@ -37,6 +37,7 @@ export function captureRawBody(maxBytes: number = WEBHOOK.maxBodyBytes): Request
       req.off('close', onClose);
     };
     const onData = (chunk: Buffer) => {
+      // Second check: As not every request necessarily provides a Content-Length header. Some requests use chunked transfer encoding.
       received += chunk.length;
       if (received > maxBytes) {
         stopListening();
