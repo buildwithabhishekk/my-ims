@@ -1,6 +1,6 @@
 import React from 'react'
 
-const LogoutAll = () => {
+const Timeline = () => {
   return (
     <div>
       
@@ -8,4 +8,4 @@ const LogoutAll = () => {
   )
 }
 
-export default LogoutAll
+export default Timeline

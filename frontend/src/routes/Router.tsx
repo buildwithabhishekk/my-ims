@@ -5,8 +5,8 @@ import {
 import Home from "../pages/Home";
 import Login from "../pages/public/Login";
 import UserLayout from "../pages/users/UserLayout";
-import Support from "../pages/common/Help";
-import Chat from "../pages/common/Chat";
+import Support from "../pages/users/Help";
+import Chat from "../pages/users/Chat";
 import RootError from "../pages/public/RootError";
 import NotFound from "../pages/public/NotFound";
 import { loginAction, logoutAction, redirectIfAuthed, requireAdmin, requireAuth } from "../auth/guard";
@@ -64,14 +64,14 @@ export const router = createBrowserRouter([
           },
           {
             path: "incidents",
-            ...lazyPage(() => import("../pages/common/Incidents")),
+            ...lazyPage(() => import("../pages/users/Incidents")),
           },
           {
             path: "incidents/:incidentId",
             children: [
               {
                 index: true,
-                ...lazyPage(() => import("../pages/common/IncidentDetails")),
+                ...lazyPage(() => import("../pages/users/IncidentDetails")),
               },
               {
                 path: "postmortem",
@@ -88,11 +88,11 @@ export const router = createBrowserRouter([
             children: [
               {
                 index: true,
-                ...lazyPage(() => import("../pages/common/Investigation")),
+                ...lazyPage(() => import("../pages/users/Investigation")),
               },
               {
                 path: ":id/evidences",
-                ...lazyPage(() => import("../pages/common/Evidence")),
+                ...lazyPage(() => import("../pages/users/Evidence")),
               },
             ],
           },
