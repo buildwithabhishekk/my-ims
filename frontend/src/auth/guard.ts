@@ -62,5 +62,6 @@ export async function loginAction({ request }: ActionFunctionArgs) {
 }
 
 export const logoutAction = () => {
+    // Always call queryClient.clear() inside your logout handler.
     return redirect("/login");
 };
