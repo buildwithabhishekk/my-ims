@@ -1,7 +1,9 @@
+import { decodeAccessToken, isTokenExpired } from "../auth/jwt";
 import { backendUrl } from "../config/config";
 import axios, {
   AxiosError,
   type AxiosInstance,
+  type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from "axios";
 
@@ -40,7 +42,7 @@ export const authTokenStore = {
 
 // Axios Instance
 export const api: AxiosInstance = axios.create({
-  baseURL: backendUrl || "http://localhost:3000/api/v1",
+  baseURL: backendUrl,
   withCredentials: true, // Required for cross-origin HttpOnly cookies
   headers: {
     "Content-Type": "application/json",
@@ -48,6 +50,52 @@ export const api: AxiosInstance = axios.create({
   },
   timeout: 10_000, // 10 seconds
 });
+
+// Reads token whether backend send it in Authorization Header ior JSON body
+export function extractAccessToken(res: AxiosResponse): string | null {
+  const authHeader = res.headers?.["authorization"];
+  if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+    return authHeader.slice(7);
+  }
+  return res.data?.data?.accessToken ?? res.data?.accessToken ?? null;
+}
+
+// Single-flight refresh promise shared by both Axios 401 interceptor and React Router loaders
+let refreshPromise: Promise<string> | null = null;
+
+export async function refreshAccessToken(): Promise<string> {
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post(
+        `${api.defaults.baseURL}/auth/refresh`,
+        {},
+        { withCredentials: true },
+      )
+      .then((res) => {
+        const token = extractAccessToken(res);
+        if (!token) throw new Error("No access token returned from refresh");
+        authTokenStore.set(token);
+        return token;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+// Helper for React Router loaders: returns valid token (refreshing silently on F5) or null
+export async function getValidToken(): Promise<string | null> {
+  const current = authTokenStore.get();
+  if (current && !isTokenExpired(current) && decodeAccessToken(current))
+    return current;
+  try {
+    return await refreshAccessToken();
+  } catch {
+    authTokenStore.clear();
+    return null;
+  }
+}
 
 // Request Interceptor: Attach In-Memory Access Token to AuthZ Header
 api.interceptors.request.use(
@@ -64,23 +112,6 @@ api.interceptors.request.use(
 // Response Interceptor: Single-Flight 401 Refresh via HttpOnly Cookie
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
-}
-
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (error: unknown) => void;
-}> = [];
-
-function processQueue(error: unknown, token: string | null = null) {
-  failedQueue.forEach((promise) => {
-    if (error) {
-      promise.reject(error);
-    } else if (token) {
-      promise.resolve(token);
-    }
-  });
-  failedQueue = [];
 }
 
 let onForceLogout: (() => void) | null = null;
@@ -103,32 +134,14 @@ api.interceptors.response.use(
       !originalRequest.url?.includes("/auth/refresh") &&
       !originalRequest.url?.includes("/auth/login")
     ) {
-      if (isRefreshing) {
-        return new Promise<string>((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        }).then((newToken) => {
-          originalRequest.headers.Authorization = `Bearer ${newToken}`;
-          return api(originalRequest);
-        });
-      }
-
       originalRequest._retry = true;
-      isRefreshing = true;
 
       try {
-        // Plain axios call with 'withCredentials: true' so browser sends the HttpOnly cookie.
-        // No refreshToken in body-backend reads it differently from req.cookies.
-
-        const { data } = await axios.post<{ accessToken: string }>(
-          `${api.defaults.baseURL}/auth/refresh`,
-          {},
-          { withCredentials: true },
-        );
-
-        authTokenStore.set(data.accessToken);
-        processQueue(null, data.accessToken);
-      } catch (refreshError) {
-        processQueue(refreshError, null);
+        // Reuse the same single-flight refreshPromise automatically
+        const newToken = await refreshAccessToken();
+        originalRequest.headers.Authorization = `Bearer ${newToken}`;
+        return api(originalRequest); // retry the failed request
+      } catch {
         authTokenStore.clear();
         onForceLogout?.();
 
@@ -139,8 +152,6 @@ api.interceptors.response.use(
             "REFRESH_FAILED",
           ),
         );
-      } finally {
-        isRefreshing = false;
       }
     }
 

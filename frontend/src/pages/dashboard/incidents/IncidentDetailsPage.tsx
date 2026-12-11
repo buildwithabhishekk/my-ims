@@ -1,5 +1,5 @@
-import Details from "../components/Incidents/Details";
-import Timeline from "../components/Incidents/Timeline";
+import Details from "../../../components/incidents/Details";
+import Timeline from "../../../components/incidents/Timeline";
 
 const IncidentDetails = () => {
   return (

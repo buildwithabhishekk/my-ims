@@ -7,7 +7,6 @@ import {
   type UseQueryOptions,
 } from "@tanstack/react-query";
 import { api } from "./api";
-import { Upload } from "lucide-react";
 
 export interface PaginatedResponse<T> {
   items: T[];

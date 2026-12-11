@@ -2,7 +2,6 @@ import { useState } from "react";
 import { NavLink, Form } from "react-router";
 import {
   BellDot,
-  ChevronDown,
   ChevronsRight,
   Handshake,
   Home,

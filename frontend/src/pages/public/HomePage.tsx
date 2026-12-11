@@ -1,6 +1,7 @@
-import Navbar from "./components/Navbar";
+import Navbar from "../../layouts/Navbar";
 
-const Home = () => {
+
+const HomePage = () => {
   return (
     <div>
       <Navbar />
@@ -33,4 +34,4 @@ const Home = () => {
   );
 };
 
-export default Home;
+export default HomePage;

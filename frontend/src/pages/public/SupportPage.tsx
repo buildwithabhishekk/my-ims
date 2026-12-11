@@ -1,11 +1,11 @@
 import React from 'react'
 
-const Layout = () => {
+const SupportPage = () => {
   return (
     <div>
-      Layout
+      
     </div>
   )
 }
 
-export default Layout
+export default SupportPage

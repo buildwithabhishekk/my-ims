@@ -1,11 +1,16 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api, authTokenStore } from "../lib/api";
+import { api, authTokenStore, extractAccessToken, getValidToken } from "../lib/api";
 import { router } from "../routes/Router";
+import { decodeAccessToken } from "./jwt";
+
+export type userRole = "ENGINEER" | "TEAM_LEAD" | "ADMIN";
 
 export interface User {
-  id: string;
+  userId: string;
   email: string;
-  name: string;
+  role: userRole;
+  teamId?: string;
+  sessionId: string;
 }
 
 export const authKeys = {
@@ -14,10 +19,21 @@ export const authKeys = {
 
 // 1. GET Current User (Also silently bootstraps access token via 401 refresh on page reload!
 export function useCurrentUser() {
-  return useQuery({
+  return useQuery<User | null>({
     queryKey: authKeys.me,
-    queryFn: ({ signal }) =>
-      api.get<User>("/auth/me", { signal }).then((res) => res.data),
+    queryFn: async () => {
+      const token = await getValidToken();
+      const claims = decodeAccessToken(token);
+      if (!claims) return null;
+
+      return {
+        userId: claims.userId,
+        email: claims.email,
+        role: claims.role,
+        ...(claims.teamId ? { teamId: claims.teamId } : {}),
+        sessionId: claims.sessionId,
+      };
+    },
     staleTime: 1000 * 60 * 5, // Keep user profile fresh for 5 mins
   });
 }
@@ -26,14 +42,26 @@ export function useCurrentUser() {
 export function useLogin() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (credentials: { email: string; password: string }) =>
-      api
-        .post<{ accessToken: string; user: User }>("/auth/login", credentials)
-        .then((res) => res.data),
-    onSuccess: (data) => {
-      authTokenStore.set(data.accessToken); // Store short-lived token in memory
-      qc.setQueryData(authKeys.me, data.user); // Seed current user cache immediately
-      router.navigate("/dashboard");
+      mutationFn: async (credentials: { email: string; password: string }) => {
+          const res = await api.post("/auth/login", credentials);
+          const token = extractAccessToken(res);
+          if (!token) throw new Error("Access token missing from login response");
+
+          authTokenStore.set(token);
+          const claims = decodeAccessToken(token);
+          if (!claims) throw new Error("Invalid access token payload");
+
+          const user: User = {
+              userId: claims.userId,
+              email: claims.email,
+              role: claims.role,
+              ...(claims.teamId ? { teamId: claims.teamId } : {}),
+              sessionId: claims.sessionId,
+          };
+          return user;
+    },
+    onSuccess: (user) => {
+      qc.setQueryData(authKeys.me, user); // Seed current user cache immediately
     },
   });
 }
