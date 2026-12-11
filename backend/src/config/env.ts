@@ -6,6 +6,7 @@ type Duration = `${number}${'s' | 'm' | 'h' | 'd'}`;
 export interface Config {
   nodeEnv: 'development' | 'test' | 'production';
   port: number;
+  corsOrigins: string,
   databaseUrl: string;
   directUrl: string;
   jwtSecret: string;
@@ -24,6 +25,7 @@ const duration = z
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']),
   PORT: z.coerce.number().int().min(1).max(65535),
+  CORS_ORIGINS: z.string(),
   DATABASE_URL: postgresUrl,
   DIRECT_URL: postgresUrl,
   JWT_SECRET: z.string().min(1),
@@ -64,6 +66,7 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
   return {
     nodeEnv: values.NODE_ENV,
     port: values.PORT,
+    corsOrigins: values.CORS_ORIGINS,
     databaseUrl: values.DATABASE_URL,
     directUrl: values.DIRECT_URL,
     jwtSecret: values.JWT_SECRET,
