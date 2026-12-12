@@ -1,218 +1,148 @@
-export type Severity = "P0" | "P1" | "P2" | "P3";
-export type IncidentStatus =
-  | "OPEN"
-  | "ACKNOWLEDGED"
-  | "MITIGATING"
-  | "RESOLVED"
-  | "CLOSED";
-export interface ServiceSummary {
-  id: string;
-  name: string;
-}
-export interface UserSummary {
-  id: string;
-  name: string;
-}
-export type SlaState = "ON_TRACK" | "WARNING" | "BREACHED" | "MET";
-export type AlertSourceStatus = "FIRING" | "RESOLVED";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import type {
+  CommentResponse,
+  Incident,
+  IncidentComment,
+  IncidentDetailResponse,
+  IncidentFeedPage,
+  ListIncidentsQuery,
+  TimelinePage,
+  UpdateIncident,
+} from "./incidents.types";
+import { incidentsDefaultGcTime, incidentsDefaultRefetchInterval, incidentsDefaultStaleTime } from "../config/constants";
+import { api } from "../lib/api";
 
-export type SlaClock = {
-  thresholdMinutes: number;
-  deadlineAt: string;
-  state: SlaState;
-  metAt: string | null;
+export type IncidentFeedFilters = Omit<ListIncidentsQuery, "cursor">;
+export type UpdateIncidentHook = Omit<UpdateIncident, "comment">;
+
+
+
+export const incidentKeys = {
+  all: ["incidents"] as const,
+  feeds: () => [...incidentKeys.all, "feed"] as const,
+  feed: (filters: IncidentFeedFilters) =>
+    [...incidentKeys.feeds(), filters] as const,
+  details: () => [...incidentKeys.all, "details"] as const,
+  detail: (id: string) => [...incidentKeys.details(), id] as const,
+  timeline: (id: string, limit: number, offset: number) =>
+    [...incidentKeys.detail(id), "timeline", { limit, offset }] as const,
 };
 
-/** Computed at read time, never stored. */
-export type SlaStatus = {
-  applicableSeverity: Severity;
-  response: SlaClock;
-  resolution: SlaClock;
-};
-
-
-//------------------------------------------------------------------------------------------------------------
-// 1. Get Incidents list
-
-// Input to api 
-export const ORDER_BY_VALUES = [
-    'createdAt',
-    'severity',
-    'status',
-    'title',
-    'affectedServiceId',
-    'teamId',
-] as const;
-export type IncidentOrderBy = (typeof ORDER_BY_VALUES)[number];
-export type SortOrder = 'asc' | 'desc';
-
-export interface ListIncidentsQuery {
-    limit?: number;
-    cursor?: string;
-    status?: IncidentStatus[] | string;
-    severity?: Severity[] | string;
-    serviceId?: string;
-    assigneeId?: string;
-    orderBy?: IncidentOrderBy;
-    sort?: SortOrder;
+function toCsv(value?: string | string[]): string | undefined {
+  if (!value) return undefined;
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value.join(",") : undefined;
+  }
+  return value.trim() || undefined;
 }
 
-// Output from API
-export interface IncidentListItem {
-    id: string;
-    title: string;
-    status: IncidentStatus;
-    severity: Severity;
-    service: ServiceSummary;
-    currentAssignee: UserSummary | null;
-    createdAt: string;
-    slaState: { response: SlaState; resolution: SlaState };
+function serializedFilters(filters: IncidentFeedFilters) {
+  return {
+    ...filters,
+    status: toCsv(filters.status),
+    severity: toCsv(filters.severity),
+  };
 }
 
-export interface IncidentFeedPage {
-    items: IncidentListItem[];
-    nextCursor: string | null;
-    hasMore: boolean;
+export function useIncidentsFeed(filters: IncidentFeedFilters = {}) {
+  return useInfiniteQuery({
+    queryKey: incidentKeys.feed(filters),
+    queryFn: async ({ pageParam, signal }): Promise<IncidentFeedPage> => {
+      const res = await api.get<IncidentFeedPage>("/incidents", {
+        params: {
+          ...serializedFilters(filters),
+          cursor: pageParam ?? undefined,
+        },
+        signal,
+      });
+      return res.data;
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.pagination.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
+    staleTime: incidentsDefaultStaleTime,
+    gcTime: incidentsDefaultGcTime,
+    refetchInterval: incidentsDefaultRefetchInterval,
+    maxPages: 5,
+  });
 }
 
-
-//------------------------------------------------------------------------------------------------------------
-// 2. Incident Detail fetch
-
-
-
-
-
-
-
-// 1, TItem: Shape of incident returned by backend
-export interface Incident {
-  id: string;
-  title: string;
-  description: string;
-  status: IncidentStatus;
-  severity: Severity;
-  service: ServiceSummary;
-  teamId: string;
-  currentAssignee: UserSummary | null;
-  acknowledgedBy: UserSummary | null;
-  severityConfirmedBy: UserSummary | null;
-  resolvedBy: UserSummary | null;
-  closedBy: UserSummary | null;
-  resolutionSummary: string | null;
-  createdAt: string;
-  acknowledgedAt: string | null;
-  severityConfirmedAt: string | null;
-  resolvedAt: string | null;
-  closedAt: string | null;
-  sla: SlaStatus;
+export function useIncidentDetail(incidentId: string | undefined) {
+  return useQuery({
+    queryKey: incidentKeys.detail(incidentId ?? ""),
+    queryFn: async ({ signal }) => {
+      const res = await api.get<{ data: IncidentDetailResponse }>(
+        `/incidents/${incidentId}`,
+        { signal },
+      );
+      return res.data.data;
+    },
+    enabled: Boolean(incidentId), // query doesn't fire /incidents/undefined before the route param is ready.
+  });
 }
 
-// 2. Shape returned by backend of all incidents items
-
-
-export type AlertSummary = {
-  id: string;
-  name: string | null;
-  environment: string;
-  sourceSeverity: string | null;
-  initialSeverity: Severity | null;
-  sourceStatus: AlertSourceStatus;
-  startedAt: string;
-  endedAt: string | null;
-  sourceUrl: string | null;
-  alertSource: { id: string; name: string };
-};
-
-export type AiTriageStatus = "PENDING" | "COMPLETED" | "UNAVAILABLE";
-
-export type AiTriageEvidence = {
-  type: string;
-  reference: string;
-  excerpt: string;
-};
-
-/** Advisory only; it never changes incident state. */
-export type AiTriage = {
-  status: AiTriageStatus;
-  category: string | null;
-  suggestedSeverity: Severity | null;
-  confidence: number | null;
-  evidence: AiTriageEvidence[];
-  reasoningSummary: string | null;
-  model: string | null;
-  modelVersion: string | null;
-  generatedAt: string | null;
-};
-
-export type IncidentDetailResponse = Incident & {
-  alerts: AlertSummary[];
-  aiTriage: AiTriage;
-};
-
-export type CommentResponse = {
-  id: string;
-  title: string | null;
-  body: string;
-  author: UserSummary;
-  createdAt: string;
-};
-
-/** The 22 audit event types the timeline exposes; the 8 administrative ones are never returned. */
-export const INCIDENT_EVENT_TYPES = [
-  "ALERT_RECEIVED",
-  "ALERT_DUPLICATE",
-  "AI_TRIAGE_COMPLETED",
-  "INCIDENT_CREATED",
-  "ASSIGNED",
-  "REASSIGNED",
-  "OPEN",
-  "ACKNOWLEDGED",
-  "SEVERITY_CONFIRMED",
-  "COMMENT_ADDED",
-  "SLA_WARNING",
-  "ESCALATED_L1",
-  "ESCALATED_L2",
-  "ESCALATED_L3",
-  "ESCALATED_L4",
-  "SOURCE_ALERT_RESOLVED",
-  "RESOLVED",
-  "NOTIFIED",
-  "POSTMORTEM_GENERATED",
-  "POSTMORTEM_REVIEWED",
-  "AI_INVESTIGATION_COMPLETED",
-  "CLOSED",
-] as const;
-export type IncidentEventType = (typeof INCIDENT_EVENT_TYPES)[number];
-
-export type TimelineItem = {
-  id: string;
-  eventType: IncidentEventType;
-  /** `null` = system or worker. */
-  actor: UserSummary | null;
-  details: Record<string, unknown>;
-  createdAt: string;
-};
-
-export type TimelinePage = {
-  items: TimelineItem[];
-  limit: number;
-  offset: number;
-  hasMore: boolean;
-};
-
-export type IncidentUpdateStatus = 'ACKNOWLEDGED' | 'MITIGATING' | 'RESOLVED' | 'OPEN';
-
-export interface IncidentComment {
-    title?: string;
-    body: string;
+export function useIncidentTimeline(
+  incidentId: string | undefined,
+  limit: number = 20,
+  offset: number = 0,
+) {
+  return useQuery({
+    queryKey: incidentKeys.timeline(incidentId ?? "", limit, offset),
+    queryFn: async ({ signal }) => {
+      const res = await api.get<TimelinePage>(
+        `/incidents/${incidentId}/timeline`,
+        {
+          params: { limit, offset },
+          signal,
+        },
+      );
+      return res.data;
+    },
+    enabled: Boolean(incidentId),
+    placeholderData: keepPreviousData,
+  });
 }
 
-export interface UpdateIncident {
-    status?: IncidentUpdateStatus;
-    severity?: Severity;
-    currentAssignee?: string | null;
-    resolutionSummary?: string;
-    serviceConfirmedWorking?: boolean;
-    comment?: IncidentComment;
+export function useUpdateIncident(incidentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: UpdateIncidentHook) => {
+      const res = await api.patch<{ data: Incident }>(
+        `/incidents/${incidentId}`,
+        payload,
+      );
+      return res.data.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: incidentKeys.detail(incidentId) });
+      qc.invalidateQueries({ queryKey: incidentKeys.feeds() });
+    },
+    onError: (err) => {
+      if (err.status === 409) {
+        qc.invalidateQueries({ queryKey: incidentKeys.detail(incidentId) });
+      }
+    },
+  });
+}
+
+export function useAddIncidentComment(incidentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (comment: IncidentComment) => {
+      const res = await api.patch<{ data: CommentResponse }>(
+        `/incidents/${incidentId}`,
+        { comment },
+      );
+      return res.data.data;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: incidentKeys.detail(incidentId) });
+    },
+  });
 }

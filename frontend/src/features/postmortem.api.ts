@@ -1,4 +1,4 @@
-import type { Severity, UserSummary } from "./incidents.api";
+import type { Severity, UserSummary } from "./incidents.types";
 
 export type PostmortemGenerationStatus = 'GENERATING' | 'DRAFT' | 'FAILED';
 export type PostmortemReviewStatus = 'PENDING' | 'REJECTED' | 'REVIEWED';

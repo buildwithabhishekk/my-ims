@@ -1,5 +1,5 @@
 import { useForm } from "react-hook-form";
-import "./Login.css";
+import "./LoginPage.css";
 import { useSearchParams } from "react-router";
 import { useLogin } from "../../auth/auth.api";
 import { safeRedirect } from "../../auth/guard";

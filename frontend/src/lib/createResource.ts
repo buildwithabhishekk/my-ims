@@ -17,8 +17,8 @@ export interface PaginatedResponse<T> {
 }
 
 export interface CursorResponse<T> {
-  items: T[];
-  nextCursor: string | number | null;
+  data: T[];
+  pagination: { nextCursor: string | null; hasMore: boolean };
 }
 
 interface ResourceConfig {
@@ -72,7 +72,7 @@ export function createResource<
     return useQuery({
       queryKey: keys.detail(id!),
       queryFn: ({ signal }) =>
-        api.get<TItem>(`${endpoint}/{$id}`, { signal }).then((res) => res.data),
+        api.get<TItem>(`${endpoint}/${id}`, { signal }).then((res) => res.data),
       enabled: Boolean(id),
       staleTime: defaultStaleTime,
       gcTime: defaultGcTime,
@@ -118,7 +118,7 @@ export function createResource<
           })
           .then((res) => res.data),
       initialPageParam: null as string | number | null,
-      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+      getNextPageParam: (lastPage) => lastPage.pagination.nextCursor ?? undefined,
       staleTime: defaultStaleTime,
       gcTime: defaultGcTime,
     });
