@@ -38,7 +38,6 @@ export function createApp({
   const corsOptions: CorsOptions = {
     origin(origin, cb) {
       const allowed = !origin || allowedOrigins.has(origin)
-      console.log('[CORS check]', { incomingOrigin: origin, allowedOrigins: [...allowedOrigins], allowed });
       // No Origin Header = curl / server-to-server / same-origin: not a browser CORS request
       cb(null, allowed); // false = no CORS headers; don't throw (would be a 500)
     },
