@@ -1,20 +1,20 @@
 import { useState } from "react";
-import { NavLink, Form } from "react-router";
+import { NavLink } from "react-router";
 import {
   BellDot,
   ChevronsRight,
   Handshake,
   Home,
-  LogOut,
   type LucideIcon,
   Settings,
   ShieldCogCorner,
   Siren,
-  SquareArrowRightExit,
   TriangleExclamationPoint,
   UserRoundGroup,
   Users,
 } from "lucide-react";
+import LogoutModal from "../../modals/logout/LogoutModal";
+import LogoutAllModal from "../../modals/logout/LogoutAllModal";
 
 const base =
   "relative flex h-11 w-full items-center rounded-md transition-all duration-200";
@@ -50,33 +50,6 @@ const SidebarItem = ({ to, Icon, title, open, end, notifs }: ItemProps) => (
       </span>
     )}
   </NavLink>
-);
-
-// Logout changes state, so it is a POST form and not a link
-const PostItem = ({
-  action,
-  Icon,
-  title,
-  open,
-}: {
-  action: string;
-  Icon: LucideIcon;
-  title: string;
-  open: boolean;
-}) => (
-  <Form method="post" action={action}>
-    <button
-      type="submit"
-      title={title}
-      aria-label={title}
-      className={`${base} ${idle}`}
-    >
-      <span className="grid h-full w-12 place-content-center">
-        <Icon className="h-4 w-4" />
-      </span>
-      {open && <span className="text-sm font-medium">{title}</span>}
-    </button>
-  </Form>
 );
 
 const TitleSection = ({ open }: { open: boolean }) => {
@@ -138,6 +111,7 @@ const ToggleClose = ({
 
 const Sidebar = ({ isAdmin = false }: { isAdmin: boolean }) => {
   const [open, setOpen] = useState(true);
+  const [openModal, setOpenModal] = useState<"logout" | "logoutAll" | null>(null);
 
   return (
     <nav
@@ -218,15 +192,28 @@ const Sidebar = ({ isAdmin = false }: { isAdmin: boolean }) => {
             Sign Out
           </div>
         )}
-        <PostItem action="/logout" Icon={LogOut} title="Logout" open={open} />
-        <PostItem
-          action="/logout-all"
-          Icon={SquareArrowRightExit}
-          title="Logout all devices"
-          open={open}
-        />
+        <button
+          type="button"
+          onClick={() => setOpenModal("logout")}
+          className="rounded border px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50"
+        >
+          Logout
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpenModal("logoutAll")}
+          className="rounded bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        >
+          LogoutAll
+        </button>
       </div>
 
+      {openModal === "logout" && (
+        <LogoutModal onClose={() => setOpenModal(null)}/>
+      )}
+      {openModal === "logoutAll" && (
+        <LogoutAllModal onClose={() => setOpenModal(null)}/>
+      )}
       <ToggleClose open={open} setOpen={setOpen} />
     </nav>
   );
