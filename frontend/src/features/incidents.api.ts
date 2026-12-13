@@ -84,6 +84,7 @@ export function useIncidentDetail(incidentId: string | undefined) {
       return res.data.data;
     },
     enabled: Boolean(incidentId), // query doesn't fire /incidents/undefined before the route param is ready.
+    refetchInterval: incidentsDefaultRefetchInterval
   });
 }
 
@@ -105,6 +106,7 @@ export function useIncidentTimeline(
       return res.data;
     },
     enabled: Boolean(incidentId),
+    refetchInterval: incidentsDefaultRefetchInterval,
     placeholderData: keepPreviousData,
   });
 }

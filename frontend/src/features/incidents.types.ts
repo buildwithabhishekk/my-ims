@@ -188,7 +188,8 @@ export type TimelineItem = {
 };
 
 export type TimelinePage = {
-  items: TimelineItem[];
+  data: TimelineItem[];
+
   pagination: {
     limit: number;
     offset: number;

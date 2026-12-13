@@ -242,7 +242,7 @@ const IncidentsPage = () => {
           {incidents.map((incident) => (
             <Link
               key={incident.id}
-              to={`/incidents/${incident.id}`}
+              to={`${incident.id}`}
               className="block rounded border p-4 hover:bg-gray-50"
             >
               <div className="flex items-center justify-between gap-4">

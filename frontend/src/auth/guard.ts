@@ -1,6 +1,6 @@
 import { redirect, type LoaderFunctionArgs } from "react-router";
-import { authTokenStore, getValidToken } from "../lib/api";
-import { decodeAccessToken, isTokenExpired } from "./jwt";
+import { getValidToken } from "../lib/api";
+import { decodeAccessToken } from "./jwt";
 
 // Auth Guard: runs BEFORE the dashboard (and any child) renders
 export async function requireAuth({ request }: LoaderFunctionArgs) {
