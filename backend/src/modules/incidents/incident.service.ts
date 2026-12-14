@@ -103,3 +103,8 @@ export async function assertCanAccessIncident(
   const scope = await findIncidentScope(getPrisma(), incidentId);
   assertIncidentAccess(auth, scope);
 }
+
+
+/**
+ * Checks if an incident exists for a [teamId, serviceId] with status UNRESOLVED
+ */

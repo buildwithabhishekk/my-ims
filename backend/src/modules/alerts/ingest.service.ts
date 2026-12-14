@@ -151,6 +151,12 @@ async function createOrDuplicate(tx: TransactionClient, p: PreparedAlert): Promi
     p.alert.sourceSeverity,
     p.service.defaultSeverity,
   );
+
+  // Check if service has an existing non-resolved incident + Unique constraint on [service, team]
+
+  // Yes - No incident created
+
+  // No - create an incident & audit event : INCIDENT_CREATED
   const incident = await createIncident(tx, {
     ...text,
     severity,
