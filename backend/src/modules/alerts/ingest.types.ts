@@ -1,5 +1,5 @@
 export type AlertIngestOutcome =
-  'INCIDENT_CREATED' | 'DUPLICATE' | 'SOURCE_RESOLVED_RECORDED' | 'REJECTED';
+  'INCIDENT_CREATED' | 'DUPLICATE' | 'SOURCE_RESOLVED_RECORDED' | 'REJECTED' | 'ALERT_GROUPED';
 
 /** Item-level codes; never an HTTP status of the webhook response. */
 export type AlertIngestErrorCode =

@@ -1,5 +1,5 @@
 export { createIncidentsRouter } from './incidents.routes.js';
-export { assertCanAccessIncident, createIncident } from './incident.service.js';
+export { assertCanAccessIncident, createIncident, hasUnresolvedIncident } from './incident.service.js';
 export {
   createSlaEvaluationProcessor,
   createSlaMilestoneProcessor,

@@ -4,7 +4,7 @@ import { runInTransaction, type TransactionClient } from '../../infra/db/prisma.
 import { enqueueOutbox, OUTBOX_EVENT_TYPES } from '../../infra/jobs/index.js';
 import { logger } from '../../shared/observability/logger.js';
 import { getServiceConfig, type ServiceConfig } from '../appService/index.js';
-import { createIncident } from '../incidents/index.js';
+import { createIncident, hasUnresolvedIncident } from '../incidents/index.js';
 import { normalizeAlert, type NormalizedAlert } from './alert-input.js';
 import {
   findAlertByActiveKey,
@@ -152,17 +152,40 @@ async function createOrDuplicate(tx: TransactionClient, p: PreparedAlert): Promi
     p.service.defaultSeverity,
   );
 
+  // Serialize concurrent alerts for the same (teamId, affectedServiceId) inside this tx
+  // so two workers never race into `createIncident` and abort the Postgres transaction.
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtext(${`${p.service.teamId}:${p.service.id}`}))
+  `;
+
   // Check if service has an existing non-resolved incident + Unique constraint on [service, team]
-
-  // Yes - No incident created
-
+  let incident = await hasUnresolvedIncident(tx, p.service.id, p.service.teamId);
+  
+  const isNewIncident = !incident;
   // No - create an incident & audit event : INCIDENT_CREATED
-  const incident = await createIncident(tx, {
-    ...text,
-    severity,
-    teamId: p.service.teamId,
-    affectedServiceId: p.service.id,
-  });
+  if (!incident) {
+     incident = await createIncident(tx, {
+      ...text,
+      severity,
+      teamId: p.service.teamId,
+      affectedServiceId: p.service.id,
+    });
+
+    await appendAuditEvent(tx, {
+      incidentId: incident.id,
+      eventType: 'INCIDENT_CREATED',
+      actorId: null,
+      metadata: { incidentId: incident.id },
+    });
+
+    await enqueueOutbox(tx, {
+      eventType: OUTBOX_EVENT_TYPES.SLA_EVALUATION_REQUESTED,
+      aggregateType: 'INCIDENT',
+      aggregateId: incident.id,
+      payload: { incidentId: incident.id, requestId: p.context.requestId },
+    });
+  }
+  
   const alert = await insertAlert(tx, {
     alert: p.alert,
     identity: p.identity,
@@ -174,30 +197,20 @@ async function createOrDuplicate(tx: TransactionClient, p: PreparedAlert): Promi
 
   await appendAuditEvent(tx, {
     incidentId: incident.id,
-    eventType: 'INCIDENT_CREATED',
-    actorId: null,
-    metadata: { incidentId: incident.id },
-  });
-  await appendAuditEvent(tx, {
-    incidentId: incident.id,
     eventType: 'ALERT_RECEIVED',
     actorId: null,
     metadata: { alertId: alert.id },
   });
+
   await enqueueOutbox(tx, {
     eventType: OUTBOX_EVENT_TYPES.ALERT_TRIAGE_REQUESTED,
     aggregateType: 'ALERT',
     aggregateId: alert.id,
     payload: { alertId: alert.id, incidentId: incident.id, requestId: p.context.requestId },
   });
-  await enqueueOutbox(tx, {
-    eventType: OUTBOX_EVENT_TYPES.SLA_EVALUATION_REQUESTED,
-    aggregateType: 'INCIDENT',
-    aggregateId: incident.id,
-    payload: { incidentId: incident.id, requestId: p.context.requestId },
-  });
+  
 
-  return { outcome: 'INCIDENT_CREATED', alertId: alert.id, incidentId: incident.id, error: null };
+  return { outcome: isNewIncident ? "INCIDENT_CREATED" : "ALERT_GROUPED", alertId: alert.id, incidentId: incident.id, error: null };
 }
 
 /**

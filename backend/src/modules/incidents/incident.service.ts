@@ -10,6 +10,7 @@ import {
   findIncidentScope,
   findListRows,
   findTriageByAlertId,
+  findUnresolvedIncident,
   insertIncident,
   lockTeamForShare,
   type NewIncident,
@@ -108,3 +109,7 @@ export async function assertCanAccessIncident(
 /**
  * Checks if an incident exists for a [teamId, serviceId] with status UNRESOLVED
  */
+
+export async function hasUnresolvedIncident(tx: Db, serviceId: string, teamId: string ) {
+  return await findUnresolvedIncident(getPrisma(), serviceId, teamId);
+}
