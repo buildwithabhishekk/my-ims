@@ -1,5 +1,5 @@
-import { AiProviderError } from './ai-provider';
-import { createGeminiAiProvider } from './gemini-ai-provider';
+import { AiProviderError } from './ai-provider.js';
+import { createGeminiAiProvider } from './gemini-ai-provider.js';
 
 const CONFIG = { apiKey: 'AIza-secret-key', model: 'gemini-flash-test', requestTimeoutMs: 10000 };
 const REQUEST = {

@@ -1,4 +1,4 @@
-import { parseEvaluationOutput } from './evaluation.output';
+import { parseEvaluationOutput } from './evaluation.output.js';
 
 const A = '0192b5e0-7c1a-7d2e-8f3b-4a5c6d7e8f01';
 const B = '0192b5e0-7c1a-7d2e-8f3b-4a5c6d7e8f02';

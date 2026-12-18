@@ -1,5 +1,5 @@
-import { NOTIFICATION_CATALOG, type NotificationEventType } from './catalog';
-import { planRecipientQuery, type RecipientContext } from './recipients';
+import { NOTIFICATION_CATALOG, type NotificationEventType } from './catalog.js';
+import { planRecipientQuery, type RecipientContext } from './recipients.js';
 
 const ctx: RecipientContext = {
   teamId: 'team',

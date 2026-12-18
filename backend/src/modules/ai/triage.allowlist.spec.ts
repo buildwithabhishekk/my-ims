@@ -1,4 +1,4 @@
-import { projectAllowedFields, TRIAGE_ALLOWED_FIELDS } from './triage.allowlist';
+import { projectAllowedFields, TRIAGE_ALLOWED_FIELDS } from './triage.allowlist.js';
 
 describe('projectAllowedFields', () => {
   it('names exactly the four allowed fields', () => {

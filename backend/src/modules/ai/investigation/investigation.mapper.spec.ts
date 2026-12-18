@@ -1,4 +1,4 @@
-import { toInvestigationResponse } from './investigation.mapper';
+import { toInvestigationResponse } from './investigation.mapper.js';
 
 const base = {
   id: 'i1',

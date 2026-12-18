@@ -1,5 +1,5 @@
-import { detailsFromPayload, detailsToPayload } from './details';
-import { renderMessage } from './templates';
+import { detailsFromPayload, detailsToPayload } from './details.js';
+import { renderMessage } from './templates.js';
 
 describe('notification details', () => {
   it('round-trips the known keys through the payload', () => {

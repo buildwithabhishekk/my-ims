@@ -3,7 +3,7 @@ import {
   parseAiConfig,
   parseInvestigationRetentionConfig,
   parseInvestigationRetrievalConfig,
-} from './env';
+} from './env.js';
 
 const valid = {
   GEMINI_API_KEY: 'AIza-key',

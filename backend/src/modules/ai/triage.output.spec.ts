@@ -1,5 +1,5 @@
-import { TRIAGE_LIMITS } from './triage.limits';
-import { parseTriageOutput } from './triage.output';
+import { TRIAGE_LIMITS } from './triage.limits.js';
+import { parseTriageOutput } from './triage.output.js';
 
 const valid = {
   category: 'Database saturation',

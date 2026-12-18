@@ -1,4 +1,4 @@
-import { deriveIdempotencyKey, entityIdOf } from './idempotency-key';
+import { deriveIdempotencyKey, entityIdOf } from './idempotency-key.js';
 
 describe('deriveIdempotencyKey', () => {
   it('is <eventType>:<entityId>:<occurrenceId>', () => {

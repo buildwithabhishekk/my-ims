@@ -1,5 +1,5 @@
-import { REQUEST_RATE_LIMIT } from './investigation.config';
-import { parseBlockNotice } from './investigation.rate-limit';
+import { REQUEST_RATE_LIMIT } from './investigation.config.js';
+import { parseBlockNotice } from './investigation.rate-limit.js';
 
 describe('parseBlockNotice', () => {
   it('reads a pending notice', () => {

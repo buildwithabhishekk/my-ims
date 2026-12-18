@@ -1,4 +1,4 @@
-import type { IncidentStatus, Severity } from '../incidents.types';
+import type { IncidentStatus, Severity } from '../incidents.types.js';
 import {
   breachDueAt,
   isClockRunning,
@@ -7,8 +7,8 @@ import {
   upcomingMilestones,
   warningDueAt,
   type SlaSnapshot,
-} from './sla.calculator';
-import type { Milestone } from './sla.milestones';
+} from './sla.calculator.js';
+import type { Milestone } from './sla.milestones.js';
 
 const T0 = new Date('2026-10-16T10:00:00.000Z');
 const MIN = 60_000;

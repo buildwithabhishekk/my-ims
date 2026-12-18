@@ -3,7 +3,7 @@ import {
   projectInvestigationInput,
   type IncidentSource,
   type PostmortemSource,
-} from './investigation.candidates';
+} from './investigation.candidates.js';
 
 const incident: IncidentSource = { incidentId: 'inc-1', description: 'db down', severity: 'P1' };
 const postmortem = (n: number): PostmortemSource => ({

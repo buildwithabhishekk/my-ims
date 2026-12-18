@@ -1,4 +1,4 @@
-import { ConfigError, parseNotificationsConfig } from './env';
+import { ConfigError, parseNotificationsConfig } from './env.js';
 
 const valid = {
   SENDGRID_API_KEY: 'SG.key',

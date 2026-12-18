@@ -1,4 +1,4 @@
-import { ConfigError, parseSlaConfig } from './env';
+import { ConfigError, parseSlaConfig } from './env.js';
 
 describe('parseSlaConfig', () => {
   it('reads the scan interval from the environment', () => {

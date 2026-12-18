@@ -4,8 +4,8 @@ import {
   NOTIFICATION_CATALOG,
   writesNotifiedEvent,
   type NotificationEventType,
-} from './catalog';
-import { TEMPLATES } from './templates';
+} from './catalog.js';
+import { TEMPLATES } from './templates.js';
 
 const INFO = [
   'AI_TRIAGE_COMPLETED',

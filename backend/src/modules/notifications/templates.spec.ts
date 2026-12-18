@@ -1,5 +1,5 @@
-import { NOTIFICATION_CATALOG, type NotificationEventType } from './catalog';
-import { renderMessage } from './templates';
+import { NOTIFICATION_CATALOG, type NotificationEventType } from './catalog.js';
+import { renderMessage } from './templates.js';
 
 describe('renderMessage', () => {
   it('renders every event type without facts', () => {

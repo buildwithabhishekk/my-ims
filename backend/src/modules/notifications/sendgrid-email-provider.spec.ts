@@ -1,5 +1,5 @@
-import { EmailProviderError } from './email-provider';
-import { createSendGridEmailProvider } from './sendgrid-email-provider';
+import { EmailProviderError } from './email-provider.js';
+import { createSendGridEmailProvider } from './sendgrid-email-provider.js';
 
 const config = {
   apiKey: 'SG.secret-key-value',

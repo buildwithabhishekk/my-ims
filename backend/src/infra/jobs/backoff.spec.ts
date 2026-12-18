@@ -1,5 +1,5 @@
-import { executionRetryDelayMs, exponentialBackoffMs } from './backoff';
-import { RetryableJobError } from './errors';
+import { executionRetryDelayMs, exponentialBackoffMs } from './backoff.js';
+import { RetryableJobError } from './errors.js';
 
 describe('exponentialBackoffMs', () => {
   it('doubles from the base and stops at the cap', () => {

@@ -1,5 +1,5 @@
-import { AiProviderError } from './ai-provider';
-import { FakeAiProvider } from './fake-ai-provider';
+import { AiProviderError } from './ai-provider.js';
+import { FakeAiProvider } from './fake-ai-provider.js';
 
 const REQUEST = { instructions: 'i', input: { summary: 's', labels: ['a'] } };
 

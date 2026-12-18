@@ -1,11 +1,11 @@
-import { AppError } from '../../../shared/errors/AppError';
-import { parseOrThrow } from '../../../shared/errors/zod';
+import { AppError } from '../../../shared/errors/AppError.js';
+import { parseOrThrow } from '../../../shared/errors/zod.js';
 import {
   incidentParamsSchema,
   listInvestigationsQuerySchema,
   readIdempotencyKey,
   requestQuerySchema,
-} from './investigation.schema';
+} from './investigation.schema.js';
 
 const caught = (work: () => unknown): AppError => {
   try {

@@ -4,8 +4,8 @@ import {
   isMilestone,
   milestoneKey,
   notificationEventOf,
-} from './sla.milestones';
-import { NOTIFICATION_CATALOG } from '../../notifications/index';
+} from './sla.milestones.js';
+import { NOTIFICATION_CATALOG } from '../../notifications/index.js';
 
 const ID = '0192b5e0-7c1a-7d2e-8f3b-4a5c6d7e8f90';
 
