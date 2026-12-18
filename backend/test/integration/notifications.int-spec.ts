@@ -1,29 +1,29 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { getPrisma, runInTransaction } from '../../src/infra/db/prisma';
-import { NonRetryableJobError, RetryableJobError } from '../../src/infra/jobs/errors';
-import { OUTBOX_EVENT_TYPES } from '../../src/infra/jobs/events';
-import { enqueueOutbox } from '../../src/infra/jobs/outbox';
-import { processOutboxJob } from '../../src/infra/jobs/processor';
-import { runRelayCycle } from '../../src/infra/jobs/relay';
-import { getRedis } from '../../src/infra/redis/redis';
+import { getPrisma, runInTransaction } from '../../src/infra/db/prisma.js';
+import { NonRetryableJobError, RetryableJobError } from '../../src/infra/jobs/errors.js';
+import { OUTBOX_EVENT_TYPES } from '../../src/infra/jobs/events.js';
+import { enqueueOutbox } from '../../src/infra/jobs/outbox.js';
+import { processOutboxJob } from '../../src/infra/jobs/processor.js';
+import { runRelayCycle } from '../../src/infra/jobs/relay.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
 import {
   NOTIFICATION_CATALOG,
   type NotificationEventType,
-} from '../../src/modules/notifications/catalog';
-import { createNotificationProcessor } from '../../src/modules/notifications/delivery.processor';
-import { EmailProviderError } from '../../src/modules/notifications/email-provider';
+} from '../../src/modules/notifications/catalog.js';
+import { createNotificationProcessor } from '../../src/modules/notifications/delivery.processor.js';
+import { EmailProviderError } from '../../src/modules/notifications/email-provider.js';
 import {
   enqueueNotification,
   type EnqueueNotificationInput,
-} from '../../src/modules/notifications/enqueue-notification';
-import { FakeEmailProvider } from '../../src/modules/notifications/fake-email-provider';
-import { NotificationContractError } from '../../src/modules/notifications/record-notification';
-import * as sessions from '../../src/modules/identity/auth/session.repository';
-import { buildTestApp } from '../helpers/app';
-import { createAlertSource } from '../helpers/incidents';
-import { bearer, createTeam, createUser, resetState, sessionFor } from '../helpers/identity';
-import { FakeGateway, testJobsConfig } from '../helpers/jobs';
+} from '../../src/modules/notifications/enqueue-notification.js';
+import { FakeEmailProvider } from '../../src/modules/notifications/fake-email-provider.js';
+import { NotificationContractError } from '../../src/modules/notifications/record-notification.js';
+import * as sessions from '../../src/modules/identity/auth/session.repository.js';
+import { buildTestApp } from '../helpers/app.js';
+import { createAlertSource } from '../helpers/incidents.js';
+import { bearer, createTeam, createUser, resetState, sessionFor } from '../helpers/identity.js';
+import { FakeGateway, testJobsConfig } from '../helpers/jobs.js';
 
 // Everything the code under test logs is captured, to prove no address or secret reaches a log.
 const mockLogs: unknown[] = [];

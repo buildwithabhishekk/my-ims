@@ -1,25 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import * as auditModule from '../../src/infra/audit/append-audit-event';
-import { getPrisma, runInTransaction } from '../../src/infra/db/prisma';
-import { RetryableJobError } from '../../src/infra/jobs/errors';
-import { enqueueOutbox } from '../../src/infra/jobs/outbox';
-import { processOutboxJob } from '../../src/infra/jobs/processor';
-import { runRelayCycle } from '../../src/infra/jobs/relay';
-import { getRedis } from '../../src/infra/redis/redis';
-import { AiProviderError } from '../../src/modules/ai/ai-provider';
-import { FakeAiProvider } from '../../src/modules/ai/fake-ai-provider';
-import { TRIAGE_ALLOWED_FIELDS } from '../../src/modules/ai/triage.allowlist';
-import { TRIAGE_INSTRUCTIONS } from '../../src/modules/ai/triage.prompt';
-import { createAlertTriageProcessor } from '../../src/modules/ai/triage.processor';
-import * as enqueueModule from '../../src/modules/notifications/enqueue-notification';
-import { buildTestApp } from '../helpers/app';
+import * as auditModule from '../../src/infra/audit/append-audit-event.js';
+import { getPrisma, runInTransaction } from '../../src/infra/db/prisma.js';
+import { RetryableJobError } from '../../src/infra/jobs/errors.js';
+import { enqueueOutbox } from '../../src/infra/jobs/outbox.js';
+import { processOutboxJob } from '../../src/infra/jobs/processor.js';
+import { runRelayCycle } from '../../src/infra/jobs/relay.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { AiProviderError } from '../../src/modules/ai/ai-provider.js';
+import { FakeAiProvider } from '../../src/modules/ai/fake-ai-provider.js';
+import { TRIAGE_ALLOWED_FIELDS } from '../../src/modules/ai/triage.allowlist.js';
+import { TRIAGE_INSTRUCTIONS } from '../../src/modules/ai/triage.prompt.js';
+import { createAlertTriageProcessor } from '../../src/modules/ai/triage.processor.js';
+import * as enqueueModule from '../../src/modules/notifications/enqueue-notification.js';
+import { buildTestApp } from '../helpers/app.js';
 import {
   createAlertSource as createSigningSource,
   nowSeconds,
   postWebhook,
-} from '../helpers/alert-source';
-import { createAlertSource } from '../helpers/incidents';
+} from '../helpers/alert-source.js';
+import { createAlertSource } from '../helpers/incidents.js';
 import {
   bearer,
   createService,
@@ -27,8 +27,8 @@ import {
   createUser,
   login,
   resetState,
-} from '../helpers/identity';
-import { FakeGateway, testJobsConfig } from '../helpers/jobs';
+} from '../helpers/identity.js';
+import { FakeGateway, testJobsConfig } from '../helpers/jobs.js';
 
 // Everything the code under test logs is captured, to prove no prompt, alert text or model output
 // reaches a log.

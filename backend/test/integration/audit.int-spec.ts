@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { appendAuditEvent } from '../../src/infra/audit/append-audit-event';
-import { getPrisma, runInTransaction } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
+import { appendAuditEvent } from '../../src/infra/audit/append-audit-event.js';
+import { getPrisma, runInTransaction } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
 import {
   createIncident,
   createService,
   createTeam,
   createUser,
   resetState,
-} from '../helpers/identity';
+} from '../helpers/identity.js';
 
 beforeEach(resetState);
 afterAll(async () => {

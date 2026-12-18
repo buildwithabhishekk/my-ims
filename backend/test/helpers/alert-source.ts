@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Express } from 'express';
 import request from 'supertest';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { computeSignature } from '../../src/modules/alerts/signature';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { computeSignature } from '../../src/modules/alerts/signature.js';
 
 export const SIGNING_SECRET = 'integration-signing-secret-0123456789';
 export const SEVERITY_MAPPING = { critical: 'P0', high: 'P1', warning: 'P2', info: 'P3' };

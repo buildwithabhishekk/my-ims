@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import request from 'supertest';
-import { Prisma } from '../../src/generated/prisma/client';
-import * as audit from '../../src/infra/audit/append-audit-event';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
-import * as notifications from '../../src/modules/notifications/enqueue-notification';
-import { buildTestApp } from '../helpers/app';
-import { bearer, createUser, login, resetState } from '../helpers/identity';
-import { createAlertSource, createIncidentWith, incidentWorld } from '../helpers/incidents';
-import { testDatabaseUrl } from '../helpers/test-env';
+import { Prisma } from '../../src/generated/prisma/client.js';
+import * as audit from '../../src/infra/audit/append-audit-event.js';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import * as notifications from '../../src/modules/notifications/enqueue-notification.js';
+import { buildTestApp } from '../helpers/app.js';
+import { bearer, createUser, login, resetState } from '../helpers/identity.js';
+import { createAlertSource, createIncidentWith, incidentWorld } from '../helpers/incidents.js';
+import { testDatabaseUrl } from '../helpers/test-env.js';
 
 const app = buildTestApp();
 

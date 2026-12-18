@@ -1,28 +1,28 @@
 import { randomUUID } from 'node:crypto';
-import { getPrisma, runInTransaction } from '../../src/infra/db/prisma';
-import * as auditModule from '../../src/infra/audit/append-audit-event';
-import { getRedis } from '../../src/infra/redis/redis';
-import { evaluateIncident } from '../../src/modules/incidents/sla-monitoring/sla.evaluate';
-import { nextStep } from '../../src/modules/incidents/sla-monitoring/sla.calculator';
+import { getPrisma, runInTransaction } from '../../src/infra/db/prisma.js';
+import * as auditModule from '../../src/infra/audit/append-audit-event.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { evaluateIncident } from '../../src/modules/incidents/sla-monitoring/sla.evaluate.js';
+import { nextStep } from '../../src/modules/incidents/sla-monitoring/sla.calculator.js';
 import {
   ALL_MILESTONES,
   milestoneKey,
-} from '../../src/modules/incidents/sla-monitoring/sla.milestones';
+} from '../../src/modules/incidents/sla-monitoring/sla.milestones.js';
 import {
   createSlaEvaluationProcessor,
   createSlaMilestoneProcessor,
   runSlaScan,
-} from '../../src/modules/incidents/sla-monitoring';
-import * as evaluateModule from '../../src/modules/incidents/sla-monitoring/sla.evaluate';
+} from '../../src/modules/incidents/sla-monitoring/index.js';
+import * as evaluateModule from '../../src/modules/incidents/sla-monitoring/sla.evaluate.js';
 import {
   findRecordedMilestones,
   findScanCandidates,
   findSlaIncident,
-} from '../../src/modules/incidents/sla-monitoring/sla.repository';
-import { enqueueNotification } from '../../src/modules/notifications';
-import type { DelayedJob, DelayedJobScheduler } from '../../src/infra/jobs/gateway';
-import { createIncidentWith } from '../helpers/incidents';
-import { createTeam, createUser, resetState } from '../helpers/identity';
+} from '../../src/modules/incidents/sla-monitoring/sla.repository.js';
+import { enqueueNotification } from '../../src/modules/notifications/index.js';
+import type { DelayedJob, DelayedJobScheduler } from '../../src/infra/jobs/gateway.js';
+import { createIncidentWith } from '../helpers/incidents.js';
+import { createTeam, createUser, resetState } from '../helpers/identity.js';
 
 const db = () => getPrisma();
 const MIN = 60_000;

@@ -1,8 +1,8 @@
-import { getPrisma } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
-import { seedAdminUser } from '../../src/modules/identity';
-import { PASSWORD, login, resetState } from '../helpers/identity';
-import { buildTestApp } from '../helpers/app';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { seedAdminUser } from '../../src/modules/identity/index.js';
+import { PASSWORD, login, resetState } from '../helpers/identity.js';
+import { buildTestApp } from '../helpers/app.js';
 
 beforeEach(resetState);
 afterAll(async () => {

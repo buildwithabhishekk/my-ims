@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import * as auditModule from '../../src/infra/audit/append-audit-event';
-import { getPrisma } from '../../src/infra/db/prisma';
-import * as prismaModule from '../../src/infra/db/prisma';
-import * as outboxModule from '../../src/infra/jobs/outbox';
-import * as alertRepository from '../../src/modules/alerts/alert.repository';
-import { queueForEvent } from '../../src/infra/jobs/events';
-import { getRedis } from '../../src/infra/redis/redis';
-import { buildTestApp } from '../helpers/app';
-import { createAlertSource, nowSeconds, postWebhook } from '../helpers/alert-source';
-import { createService, createTeam, createUser, resetState } from '../helpers/identity';
+import * as auditModule from '../../src/infra/audit/append-audit-event.js';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import * as prismaModule from '../../src/infra/db/prisma.js';
+import * as outboxModule from '../../src/infra/jobs/outbox.js';
+import * as alertRepository from '../../src/modules/alerts/alert.repository.js';
+import { queueForEvent } from '../../src/infra/jobs/events.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { buildTestApp } from '../helpers/app.js';
+import { createAlertSource, nowSeconds, postWebhook } from '../helpers/alert-source.js';
+import { createService, createTeam, createUser, resetState } from '../helpers/identity.js';
 
 const app = buildTestApp();
 const db = () => getPrisma();

@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Redis } from 'ioredis';
 import request from 'supertest';
-import { createApp } from '../../src/app';
-import { getPrisma } from '../../src/infra/db/prisma';
-import * as outboxModule from '../../src/infra/jobs/outbox';
-import { getRedis } from '../../src/infra/redis/redis';
-import { createAiRouter } from '../../src/modules/ai';
-import * as enqueueModule from '../../src/modules/notifications/enqueue-notification';
-import { createInvestigationRateLimiter } from '../../src/modules/ai/investigation/investigation.rate-limit';
-import { buildTestApp } from '../helpers/app';
+import { createApp } from '../../src/app.js';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import * as outboxModule from '../../src/infra/jobs/outbox.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { createAiRouter } from '../../src/modules/ai/index.js';
+import * as enqueueModule from '../../src/modules/notifications/enqueue-notification.js';
+import { createInvestigationRateLimiter } from '../../src/modules/ai/investigation/investigation.rate-limit.js';
+import { buildTestApp } from '../helpers/app.js';
 import {
   bearer,
   createIncident,
@@ -17,7 +17,7 @@ import {
   createUser,
   login,
   resetState,
-} from '../helpers/identity';
+} from '../helpers/identity.js';
 
 const app = buildTestApp();
 const db = () => getPrisma();

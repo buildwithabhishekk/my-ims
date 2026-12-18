@@ -1,9 +1,9 @@
 import { Redis } from 'ioredis';
 import request from 'supertest';
-import { disconnectPrisma, pingDatabase } from '../../src/infra/db/prisma';
-import { buildReadinessChecks } from '../../src/infra/readiness';
-import { closeRedis, pingRedis } from '../../src/infra/redis/redis';
-import { buildTestApp } from '../helpers/app';
+import { disconnectPrisma, pingDatabase } from '../../src/infra/db/prisma.js';
+import { buildReadinessChecks } from '../../src/infra/readiness.js';
+import { closeRedis, pingRedis } from '../../src/infra/redis/redis.js';
+import { buildTestApp } from '../helpers/app.js';
 
 afterAll(async () => {
   await disconnectPrisma();

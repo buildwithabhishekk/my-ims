@@ -1,5 +1,5 @@
-import { getPrisma } from '../../src/infra/db/prisma';
-import { assertTestDatabase, testDatabaseUrl } from './test-env';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { assertTestDatabase, testDatabaseUrl } from './test-env.js';
 
 /** Empties every application table. Use between tests that write data. */
 export async function resetDatabase(): Promise<void> {

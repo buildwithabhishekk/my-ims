@@ -1,15 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import * as audit from '../../src/infra/audit/append-audit-event';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
+import * as audit from '../../src/infra/audit/append-audit-event.js';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
 import {
   DEFAULT_SEVERITY_MAPPING,
   seedAlertSource,
   type SeedAlertSourceInput,
-} from '../../src/modules/alerts';
-import { resetState } from '../helpers/identity';
-import { testDatabaseUrl, testRedisUrl } from '../helpers/test-env';
+} from '../../src/modules/alerts/index.js';
+import { resetState } from '../helpers/identity.js';
+import { testDatabaseUrl, testRedisUrl } from '../helpers/test-env.js';
 
 const ID = '0192b5e0-7c1a-7d2e-8f3b-4a5c6d7e8f90';
 const SECRET_1 = 'first-signing-secret-0123456789-abcdef';

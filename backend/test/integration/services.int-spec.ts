@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import * as audit from '../../src/infra/audit/append-audit-event';
+import * as audit from '../../src/infra/audit/append-audit-event.js';
 import request from 'supertest';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
-import { getEscalationPolicyByService, getServiceConfig } from '../../src/modules/appService';
-import { buildTestApp } from '../helpers/app';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { getEscalationPolicyByService, getServiceConfig } from '../../src/modules/appService/index.js';
+import { buildTestApp } from '../helpers/app.js';
 import {
   adminSession,
   bearer,
@@ -15,8 +15,8 @@ import {
   createUser,
   resetState,
   sessionFor,
-} from '../helpers/identity';
-import { testDatabaseUrl } from '../helpers/test-env';
+} from '../helpers/identity.js';
+import { testDatabaseUrl } from '../helpers/test-env.js';
 
 const app = buildTestApp();
 const api = '/api/v1/services';

@@ -1,9 +1,9 @@
 import type { Express } from 'express';
-import { createApiRouter } from '../../src/api-router';
-import { createApp } from '../../src/app';
-import { buildReadinessChecks } from '../../src/infra/readiness';
-import { createWebhookRouter, type WebhookDeps } from '../../src/modules/alerts';
-import type { ReadinessCheck } from '../../src/shared/http/health';
+import { createApiRouter } from '../../src/api-router.js';
+import { createApp } from '../../src/app.js';
+import { buildReadinessChecks } from '../../src/infra/readiness.js';
+import { createWebhookRouter, type WebhookDeps } from '../../src/modules/alerts/index.js';
+import type { ReadinessCheck } from '../../src/shared/http/health.js';
 
 /**
  * The real application wired to the real PostgreSQL and Redis from the test environment.

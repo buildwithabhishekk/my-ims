@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Express } from 'express';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { bearer, createService, createTeam, createUser, login } from './identity';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { bearer, createService, createTeam, createUser, login } from './identity.js';
 
 type Severity = 'P0' | 'P1' | 'P2' | 'P3';
 type Status = 'OPEN' | 'ACKNOWLEDGED' | 'MITIGATING' | 'RESOLVED' | 'CLOSED';

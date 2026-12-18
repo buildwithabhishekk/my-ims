@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { getPrisma, runInTransaction } from '../../src/infra/db/prisma';
-import { OutboxContractError, enqueueOutbox } from '../../src/infra/jobs/outbox';
-import { claimBatch, markPublished } from '../../src/infra/jobs/outbox.repository';
-import { purgeFinishedOutbox, recoverStaleOutbox } from '../../src/infra/jobs/maintenance';
-import { redriveOutboxEvent, RedriveError } from '../../src/infra/jobs/redrive';
-import { runRelayCycle } from '../../src/infra/jobs/relay';
-import { getRedis } from '../../src/infra/redis/redis';
-import { resetState } from '../helpers/identity';
-import { FakeGateway, insertOutbox, testJobsConfig } from '../helpers/jobs';
+import { getPrisma, runInTransaction } from '../../src/infra/db/prisma.js';
+import { OutboxContractError, enqueueOutbox } from '../../src/infra/jobs/outbox.js';
+import { claimBatch, markPublished } from '../../src/infra/jobs/outbox.repository.js';
+import { purgeFinishedOutbox, recoverStaleOutbox } from '../../src/infra/jobs/maintenance.js';
+import { redriveOutboxEvent, RedriveError } from '../../src/infra/jobs/redrive.js';
+import { runRelayCycle } from '../../src/infra/jobs/relay.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { resetState } from '../helpers/identity.js';
+import { FakeGateway, insertOutbox, testJobsConfig } from '../helpers/jobs.js';
 
 const db = () => getPrisma();
 const row = (id: string) => db().outboxEvent.findUniqueOrThrow({ where: { id } });

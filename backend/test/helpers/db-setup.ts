@@ -1,6 +1,6 @@
 import { Client } from 'pg';
-import { applyMigrations } from './migrations';
-import { assertTestDatabase, databaseName, testDatabaseUrl, withDatabase } from './test-env';
+import { applyMigrations } from './migrations.js';
+import { assertTestDatabase, databaseName, testDatabaseUrl, withDatabase } from './test-env.js';
 
 /** Drops and recreates the test database's schema, then applies all migrations. */
 export async function prepareTestDatabase(): Promise<void> {

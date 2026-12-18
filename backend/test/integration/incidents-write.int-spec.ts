@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import request from 'supertest';
-import * as audit from '../../src/infra/audit/append-audit-event';
-import { getPrisma, runInTransaction } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
-import { buildTestApp } from '../helpers/app';
-import { adminSession, bearer, resetState } from '../helpers/identity';
-import { createIncidentWith, incidentWorld } from '../helpers/incidents';
-import { testDatabaseUrl } from '../helpers/test-env';
+import * as audit from '../../src/infra/audit/append-audit-event.js';
+import { getPrisma, runInTransaction } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { buildTestApp } from '../helpers/app.js';
+import { adminSession, bearer, resetState } from '../helpers/identity.js';
+import { createIncidentWith, incidentWorld } from '../helpers/incidents.js';
+import { testDatabaseUrl } from '../helpers/test-env.js';
 
 const app = buildTestApp();
 

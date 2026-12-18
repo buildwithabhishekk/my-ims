@@ -1,7 +1,7 @@
 import request from 'supertest';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
-import { buildTestApp } from '../helpers/app';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { buildTestApp } from '../helpers/app.js';
 import {
   PASSWORD,
   bearer,
@@ -10,7 +10,7 @@ import {
   createUser,
   login,
   resetState,
-} from '../helpers/identity';
+} from '../helpers/identity.js';
 
 const app = buildTestApp();
 const refreshWith = (cookie: string) =>

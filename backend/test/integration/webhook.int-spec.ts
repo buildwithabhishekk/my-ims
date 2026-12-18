@@ -1,12 +1,12 @@
 import type { Express } from 'express';
 import request from 'supertest';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { createRedisConnection, getRedis } from '../../src/infra/redis/redis';
-import { writeBlockedNotice } from '../../src/modules/alerts/admin-notice';
-import { createRateLimiter, rateLimitKeys } from '../../src/modules/alerts/rate-limiter';
-import { createReplayStore, replayKey } from '../../src/modules/alerts/replay.store';
-import type { IngestResponse, VerifiedAlertContext } from '../../src/modules/alerts';
-import { buildTestApp } from '../helpers/app';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { createRedisConnection, getRedis } from '../../src/infra/redis/redis.js';
+import { writeBlockedNotice } from '../../src/modules/alerts/admin-notice.js';
+import { createRateLimiter, rateLimitKeys } from '../../src/modules/alerts/rate-limiter.js';
+import { createReplayStore, replayKey } from '../../src/modules/alerts/replay.store.js';
+import type { IngestResponse, VerifiedAlertContext } from '../../src/modules/alerts/index.js';
+import { buildTestApp } from '../helpers/app.js';
 import {
   createAlertSource,
   makeAlerts,
@@ -16,8 +16,8 @@ import {
   SIGNING_SECRET,
   signBody,
   withoutRequestId,
-} from '../helpers/alert-source';
-import { resetState } from '../helpers/identity';
+} from '../helpers/alert-source.js';
+import { resetState } from '../helpers/identity.js';
 
 const ingest = jest.fn<Promise<IngestResponse>, [VerifiedAlertContext]>();
 let app: Express;

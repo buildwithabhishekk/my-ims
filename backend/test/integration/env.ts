@@ -1,6 +1,6 @@
-import { logger } from '../../src/shared/observability/logger';
-import { testJobsEnv } from '../helpers/jobs';
-import { testDatabaseUrl, testRedisUrl } from '../helpers/test-env';
+import { logger } from '../../src/shared/observability/logger.js';
+import { testJobsEnv } from '../helpers/jobs.js';
+import { testDatabaseUrl, testRedisUrl } from '../helpers/test-env.js';
 
 // Runs before every integration test file: point the app at the test services.
 process.env.NODE_ENV = 'test';

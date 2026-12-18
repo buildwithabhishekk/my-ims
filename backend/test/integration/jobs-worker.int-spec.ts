@@ -1,19 +1,19 @@
 import { Queue, UnrecoverableError, type Worker } from 'bullmq';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { NonRetryableJobError, RetryableJobError } from '../../src/infra/jobs/errors';
-import { createBullmqGateway, type QueueGateway } from '../../src/infra/jobs/gateway';
-import { createJobWorker, processOutboxJob } from '../../src/infra/jobs/processor';
-import { recoverStaleOutbox } from '../../src/infra/jobs/maintenance';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { NonRetryableJobError, RetryableJobError } from '../../src/infra/jobs/errors.js';
+import { createBullmqGateway, type QueueGateway } from '../../src/infra/jobs/gateway.js';
+import { createJobWorker, processOutboxJob } from '../../src/infra/jobs/processor.js';
+import { recoverStaleOutbox } from '../../src/infra/jobs/maintenance.js';
 import {
   clearProcessors,
   registerProcessor,
   type OutboxProcessor,
-} from '../../src/infra/jobs/registry';
-import { runRelayCycle } from '../../src/infra/jobs/relay';
-import { startJobsRuntime } from '../../src/infra/jobs/runtime';
-import { createRedisConnection, getRedis } from '../../src/infra/redis/redis';
-import { resetState } from '../helpers/identity';
-import { FakeGateway, insertOutbox, sleep, testJobsConfig, waitFor } from '../helpers/jobs';
+} from '../../src/infra/jobs/registry.js';
+import { runRelayCycle } from '../../src/infra/jobs/relay.js';
+import { startJobsRuntime } from '../../src/infra/jobs/runtime.js';
+import { createRedisConnection, getRedis } from '../../src/infra/redis/redis.js';
+import { resetState } from '../helpers/identity.js';
+import { FakeGateway, insertOutbox, sleep, testJobsConfig, waitFor } from '../helpers/jobs.js';
 
 const db = () => getPrisma();
 const row = (id: string) => db().outboxEvent.findUniqueOrThrow({ where: { id } });

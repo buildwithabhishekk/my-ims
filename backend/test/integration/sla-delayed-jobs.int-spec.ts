@@ -1,26 +1,26 @@
 import { randomUUID } from 'node:crypto';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { createBullmqGateway } from '../../src/infra/jobs/gateway';
-import { createJobWorker } from '../../src/infra/jobs/processor';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { createBullmqGateway } from '../../src/infra/jobs/gateway.js';
+import { createJobWorker } from '../../src/infra/jobs/processor.js';
 import {
   clearProcessors,
   registerDelayedProcessor,
   registerProcessor,
-} from '../../src/infra/jobs/registry';
-import { startJobsRuntime } from '../../src/infra/jobs/runtime';
-import { createRedisConnection, getRedis } from '../../src/infra/redis/redis';
-import { QUEUES } from '../../src/infra/jobs/events';
+} from '../../src/infra/jobs/registry.js';
+import { startJobsRuntime } from '../../src/infra/jobs/runtime.js';
+import { createRedisConnection, getRedis } from '../../src/infra/redis/redis.js';
+import { QUEUES } from '../../src/infra/jobs/events.js';
 import { Queue, type Worker } from 'bullmq';
-import { RetryableJobError } from '../../src/infra/jobs/errors';
+import { RetryableJobError } from '../../src/infra/jobs/errors.js';
 import {
   createSlaEvaluationProcessor,
   createSlaMilestoneProcessor,
   runSlaScan,
-} from '../../src/modules/incidents/sla-monitoring';
-import * as evaluateModule from '../../src/modules/incidents/sla-monitoring/sla.evaluate';
-import { createIncidentWith } from '../helpers/incidents';
-import { createTeam, createUser, resetState } from '../helpers/identity';
-import { insertOutbox, sleep, testJobsConfig, waitFor } from '../helpers/jobs';
+} from '../../src/modules/incidents/sla-monitoring/index.js';
+import * as evaluateModule from '../../src/modules/incidents/sla-monitoring/sla.evaluate.js';
+import { createIncidentWith } from '../helpers/incidents.js';
+import { createTeam, createUser, resetState } from '../helpers/identity.js';
+import { insertOutbox, sleep, testJobsConfig, waitFor } from '../helpers/jobs.js';
 
 const db = () => getPrisma();
 const config = testJobsConfig();

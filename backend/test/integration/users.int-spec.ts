@@ -1,9 +1,9 @@
 import request from 'supertest';
-import * as audit from '../../src/infra/audit/append-audit-event';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
-import * as sessions from '../../src/modules/identity/auth/session.repository';
-import { buildTestApp } from '../helpers/app';
+import * as audit from '../../src/infra/audit/append-audit-event.js';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import * as sessions from '../../src/modules/identity/auth/session.repository.js';
+import { buildTestApp } from '../helpers/app.js';
 import {
   PASSWORD,
   adminSession,
@@ -15,7 +15,7 @@ import {
   login,
   resetState,
   sessionFor,
-} from '../helpers/identity';
+} from '../helpers/identity.js';
 
 const app = buildTestApp();
 const users = '/api/v1/identity/users';

@@ -1,26 +1,26 @@
 import { randomUUID } from 'node:crypto';
-import { getPrisma, runInTransaction } from '../../src/infra/db/prisma';
-import { RetryableJobError } from '../../src/infra/jobs/errors';
-import { enqueueOutbox } from '../../src/infra/jobs/outbox';
-import { processOutboxJob } from '../../src/infra/jobs/processor';
-import { runRelayCycle } from '../../src/infra/jobs/relay';
-import { getRedis } from '../../src/infra/redis/redis';
+import { getPrisma, runInTransaction } from '../../src/infra/db/prisma.js';
+import { RetryableJobError } from '../../src/infra/jobs/errors.js';
+import { enqueueOutbox } from '../../src/infra/jobs/outbox.js';
+import { processOutboxJob } from '../../src/infra/jobs/processor.js';
+import { runRelayCycle } from '../../src/infra/jobs/relay.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
 import {
   AiProviderError,
   EvaluationError,
   createInvestigationProcessor,
   runEvaluation,
   runInvestigationRetention,
-} from '../../src/modules/ai';
+} from '../../src/modules/ai/index.js';
 import type {
   AiGenerateRequest,
   AiGenerateResult,
   AiProvider,
-} from '../../src/modules/ai/ai-provider';
-import * as repository from '../../src/modules/ai/investigation/investigation.repository';
-import * as enqueueModule from '../../src/modules/notifications/enqueue-notification';
-import { createService, createTeam, createUser, resetState } from '../helpers/identity';
-import { FakeGateway, testJobsConfig } from '../helpers/jobs';
+} from '../../src/modules/ai/ai-provider.js';
+import * as repository from '../../src/modules/ai/investigation/investigation.repository.js';
+import * as enqueueModule from '../../src/modules/notifications/enqueue-notification.js';
+import { createService, createTeam, createUser, resetState } from '../helpers/identity.js';
+import { FakeGateway, testJobsConfig } from '../helpers/jobs.js';
 
 const mockLogs: unknown[] = [];
 jest.mock('../../src/shared/observability/logger', () => {

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Express } from 'express';
 import request from 'supertest';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
-import { hashPassword } from '../../src/modules/identity/auth/password';
-import { resetDatabase } from './db';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { hashPassword } from '../../src/modules/identity/auth/password.js';
+import { resetDatabase } from './db.js';
 
 export const PASSWORD = 'Passw0rd!';
 

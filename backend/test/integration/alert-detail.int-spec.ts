@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { getPrisma } from '../../src/infra/db/prisma';
-import { getRedis } from '../../src/infra/redis/redis';
-import { buildTestApp } from '../helpers/app';
-import { resetState } from '../helpers/identity';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { buildTestApp } from '../helpers/app.js';
+import { resetState } from '../helpers/identity.js';
 import {
   createAlert,
   createAlertSource,
   createIncidentWith,
   incidentWorld,
-} from '../helpers/incidents';
+} from '../helpers/incidents.js';
 
 const app = buildTestApp();
 const NIL = '00000000-0000-4000-8000-000000000000';

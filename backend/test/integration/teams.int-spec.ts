@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { getPrisma } from '../../src/infra/db/prisma';
-import * as audit from '../../src/infra/audit/append-audit-event';
-import { getRedis } from '../../src/infra/redis/redis';
-import * as sessions from '../../src/modules/identity/auth/session.repository';
-import { buildTestApp } from '../helpers/app';
+import { getPrisma } from '../../src/infra/db/prisma.js';
+import * as audit from '../../src/infra/audit/append-audit-event.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import * as sessions from '../../src/modules/identity/auth/session.repository.js';
+import { buildTestApp } from '../helpers/app.js';
 import {
   adminSession,
   bearer,
@@ -15,7 +15,7 @@ import {
   login,
   resetState,
   sessionFor,
-} from '../helpers/identity';
+} from '../helpers/identity.js';
 
 const app = buildTestApp();
 const api = '/api/v1/identity/teams';
