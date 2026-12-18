@@ -1,5 +1,5 @@
-import { parseJobsConfig } from './env';
-import { testJobsEnv } from '../../test/helpers/jobs';
+import { parseJobsConfig } from './env.js';
+import { testJobsEnv } from '../../test/helpers/jobs.js';
 
 describe('parseJobsConfig', () => {
   it('reads every setting from the environment', () => {
@@ -14,6 +14,7 @@ describe('parseJobsConfig', () => {
     expect(Object.keys(config.queueRateLimits).sort()).toEqual([
       'ai-triage',
       'investigation',
+      'knowledge-sync',
       'notifications',
       'postmortem',
       'sla-escalation',

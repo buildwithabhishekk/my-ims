@@ -1,11 +1,11 @@
 import { UnrecoverableError } from 'bullmq';
-import { NonRetryableJobError, RetryableJobError } from './errors';
-import { processDelayedJob } from './processor';
+import { NonRetryableJobError, RetryableJobError } from './errors.js';
+import { processDelayedJob } from './processor.js';
 import {
   clearProcessors,
   getRegisteredDelayedProcessors,
   registerDelayedProcessor,
-} from './registry';
+} from './registry.js';
 
 const config = {
   executionAttempts: 5,

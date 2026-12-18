@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { parseJobsConfig, type JobsConfig } from '../../src/config/env';
-import { runInTransaction } from '../../src/infra/db/prisma';
-import type { QueueName } from '../../src/infra/jobs/events';
-import type { DeadLetterJobData, JobData, QueueGateway } from '../../src/infra/jobs/gateway';
-import { enqueueOutbox } from '../../src/infra/jobs/outbox';
+import { parseJobsConfig, type JobsConfig } from '../../src/config/env.js';
+import { runInTransaction } from '../../src/infra/db/prisma.js';
+import type { QueueName } from '../../src/infra/jobs/events.js';
+import type { DeadLetterJobData, JobData, QueueGateway } from '../../src/infra/jobs/gateway.js';
+import { enqueueOutbox } from '../../src/infra/jobs/outbox.js';
 
 /** Fast, deterministic test settings; the application itself has no built-in defaults. */
 export function testJobsEnv(): NodeJS.ProcessEnv {
@@ -29,6 +29,7 @@ export function testJobsEnv(): NodeJS.ProcessEnv {
     'NOTIFICATIONS',
     'POSTMORTEM',
     'INVESTIGATION',
+    'KNOWLEDGE_SYNC'
   ]) {
     env[`JOBS_RATE_${queue}_MAX`] = '1000';
     env[`JOBS_RATE_${queue}_DURATION_MS`] = '1000';

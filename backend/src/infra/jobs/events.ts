@@ -2,11 +2,12 @@ import { z } from 'zod';
 
 /** BullMQ queues fed by the outbox relay. */
 export const QUEUES = {
-  AI_TRIAGE: 'ai-triage',
-  SLA_ESCALATION: 'sla-escalation',
   NOTIFICATIONS: 'notifications',
+  AI_TRIAGE: 'ai-triage',
   POSTMORTEM: 'postmortem',
   INVESTIGATION: 'investigation',
+  SLA_ESCALATION: 'sla-escalation',
+  KNOWLEDGE_SYNC: 'knowledge-sync',
 } as const;
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
@@ -22,6 +23,9 @@ export const OUTBOX_EVENT_TYPES = {
   NOTIFICATION_REQUESTED: 'NOTIFICATION_REQUESTED',
   POSTMORTEM_GENERATION_REQUESTED: 'POSTMORTEM_GENERATION_REQUESTED',
   INVESTIGATION_REQUESTED: 'INVESTIGATION_REQUESTED',
+  KNOWLEDGE_POSTMORTEM_UPSERT: 'KNOWLEDGE_POSTMORTEM_UPSERT',
+  KNOWLEDGE_STORAGE_UPSERT: 'KNOWLEDGE_STORAGE_UPSERT',
+  KNOWLEDGE_STORAGE_DELETE: 'KNOWLEDGE_STORAGE_DELETE',
 } as const;
 
 export type OutboxEventType = (typeof OUTBOX_EVENT_TYPES)[keyof typeof OUTBOX_EVENT_TYPES];
@@ -63,6 +67,9 @@ const payloadSchemas = {
     requestId,
   }),
   INVESTIGATION_REQUESTED: z.strictObject({ investigationId: uuid, incidentId: uuid, requestId }),
+  KNOWLEDGE_POSTMORTEM_UPSERT: z.strictObject({ postmortemId: uuid, requestId }),
+  KNOWLEDGE_STORAGE_UPSERT: z.strictObject({ key: z.string().min(1).max(1024), requestId }),
+  KNOWLEDGE_STORAGE_DELETE: z.strictObject({ key: z.string().min(1).max(1024), requestId }),
 } as const satisfies Record<OutboxEventType, z.ZodType>;
 
 const EVENT_QUEUE: Record<OutboxEventType, QueueName> = {
@@ -71,6 +78,9 @@ const EVENT_QUEUE: Record<OutboxEventType, QueueName> = {
   NOTIFICATION_REQUESTED: QUEUES.NOTIFICATIONS,
   POSTMORTEM_GENERATION_REQUESTED: QUEUES.POSTMORTEM,
   INVESTIGATION_REQUESTED: QUEUES.INVESTIGATION,
+  KNOWLEDGE_POSTMORTEM_UPSERT: QUEUES.KNOWLEDGE_SYNC,
+  KNOWLEDGE_STORAGE_UPSERT: QUEUES.KNOWLEDGE_SYNC,
+  KNOWLEDGE_STORAGE_DELETE: QUEUES.KNOWLEDGE_SYNC,
 };
 
 export type OutboxPayload = Record<string, unknown> & { requestId?: string };

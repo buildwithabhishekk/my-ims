@@ -94,6 +94,7 @@ export const RATE_LIMITED_QUEUES = [
   'notifications',
   'postmortem',
   'investigation',
+  'knowledge-sync'
 ] as const;
 
 export type RateLimitedQueue = (typeof RATE_LIMITED_QUEUES)[number];

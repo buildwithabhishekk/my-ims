@@ -5,6 +5,7 @@ const validEnv: NodeJS.ProcessEnv = {
   PORT: '4000',
   DATABASE_URL: 'postgresql://user:pw@localhost:5432/ims',
   DIRECT_URL: 'postgresql://user:pw@localhost:5432/ims',
+  CORS_ORIGINS: 'http://localhost:5173',
   JWT_SECRET: 'jwt-secret-value',
   REDIS_URL: 'redis://localhost:6379',
 };
@@ -24,6 +25,7 @@ describe('parseConfig', () => {
     expect(parseConfig(validEnv)).toEqual({
       nodeEnv: 'development',
       port: 4000,
+      corsOrigins: validEnv.CORS_ORIGINS,
       databaseUrl: validEnv.DATABASE_URL,
       directUrl: validEnv.DIRECT_URL,
       jwtSecret: 'jwt-secret-value',

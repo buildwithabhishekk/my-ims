@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { RATE_LIMITED_QUEUES } from '../../config/env';
+import { RATE_LIMITED_QUEUES } from '../../config/env.js';
 import {
   DEAD_LETTER_QUEUE,
   OUTBOX_EVENT_TYPES,
@@ -7,7 +7,7 @@ import {
   queueForEvent,
   validatePayload,
   type OutboxEventType,
-} from './events';
+} from './events.js';
 
 describe('event catalog', () => {
   it('maps every event type to its queue', () => {
@@ -18,6 +18,9 @@ describe('event catalog', () => {
     expect(queueForEvent('INVESTIGATION_REQUESTED')).toBe('investigation');
     expect(queueForEvent('SOMETHING_ELSE')).toBeUndefined();
     expect(queueForEvent('toString')).toBeUndefined();
+    expect(queueForEvent('KNOWLEDGE_POSTMORTEM_UPSERT')).toBe('knowledge-sync');
+    expect(queueForEvent('KNOWLEDGE_STORAGE_UPSERT')).toBe('knowledge-sync');
+    expect(queueForEvent('KNOWLEDGE_STORAGE_DELETE')).toBe('knowledge-sync');
   });
 
   it('keeps the five queues, the dead-letter queue and the configured rate limits in step', () => {
@@ -34,6 +37,9 @@ describe('validatePayload', () => {
     NOTIFICATION_REQUESTED: { kind: 'INCIDENT_ASSIGNED', incidentId: id(), recipientIds: [id()] },
     POSTMORTEM_GENERATION_REQUESTED: { postmortemId: id(), incidentId: id() },
     INVESTIGATION_REQUESTED: { investigationId: id(), incidentId: id(), requestId: 'r_2' },
+    KNOWLEDGE_POSTMORTEM_UPSERT: { postmortemId: id() },
+    KNOWLEDGE_STORAGE_UPSERT: { key: `services/${id()}/RUNBOOK/db-pool.md` },
+    KNOWLEDGE_STORAGE_DELETE: { key: `services/${id()}/RUNBOOK/db-pool.md` },
   };
 
   it.each(Object.keys(valid) as OutboxEventType[])('accepts a valid %s payload', (type) => {
