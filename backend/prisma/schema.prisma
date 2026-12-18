@@ -123,6 +123,20 @@ enum AlertSourceStatus {
   RESOLVED
 }
 
+enum KnowledgeSourceType {
+  POSTMORTEM
+  RUNBOOK
+  SOP
+  ARCHITECTURE_DOC
+}
+
+enum KnowledgeSyncStatus {
+  PENDING
+  INDEXED
+  FAILED
+  DELETED
+}
+
 model Team {
   id     String        @id @default(uuid(7)) @db.Uuid
   name   String        @unique
@@ -239,9 +253,10 @@ model AppService {
 
   alert     Alert[]
   incidents Incident[]
+  knowledgeDocuments KnowledgeDocument[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now())
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @default(now())
 
   @@unique([id, teamId])
 }
@@ -340,6 +355,8 @@ model Incident {
   closedTimestamp          DateTime?
   resolutionSummary        String?
 
+  searchVector Unsupported("tsvector")?
+
   currentAssigneeId String? @db.Uuid
   currentAssignee   User?   @relation("IncidentCurrentAssignee", fields: [currentAssigneeId], references: [id])
 
@@ -371,6 +388,8 @@ model Incident {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now())
+
+  @@index([searchVector], type: Gin, map: "idx_incident_search_gin")
 }
 
 model Comment {
@@ -461,8 +480,10 @@ model Postmortem {
   incidentId String   @unique @db.Uuid
   incident   Incident @relation(fields: [incidentId], references: [id])
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now())
+  knowledgeDocument KnowledgeDocument?
+
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @default(now())
 
   @@index([riskLevel, incidentId, reviewedById], map: "idx_postmortem_riskLevel_incident_reviewer")
   @@index([MTTR, riskLevel, incidentId], map: "idx_postmortem_mttr_riskLevel_incident")
@@ -500,6 +521,21 @@ model Investigation {
   failureReason  String?
   evidences      Evidence[]
 
+  signalHash String?
+  alertCountAtRun Int @default(0)
+
+  parentInvestigationId  String? @db.Uuid
+  parentInvestigation Investigation? @relation("InvestigationChain", fields: [parentInvestigationId], references: [id])
+
+  childInvestigations Investigation[] @relation("InvestigationChain")
+
+  toolTrace Json?
+  inputTokens Int?
+  outputTokens Int?
+  cachedTokens Int?
+  estimatedCostUsd Float?
+  latencyMs Int?
+
   requestedById String @db.Uuid
   requestedBy   User   @relation("InvestigationRequestedBy", fields: [requestedById], references: [id])
 
@@ -510,6 +546,7 @@ model Investigation {
 
   @@index([incidentId, requestedById], map: "idx_investigation_incident_requestedBy")
   @@index([incidentId, status], map: "idx_investigation_incident_status")
+  @@index([incidentId, status, createdAt], map: "idx_investigation_gate_lookup")
 }
 
 model Evidence {
@@ -538,4 +575,59 @@ model Evaluation {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now())
+}
+
+model KnowledgeDocument {
+  id           String              @id @default(uuid(7)) @db.Uuid
+  sourceType   KnowledgeSourceType
+  sourceKey    String
+  title        String
+  etag         String?
+  s3VersionId  String?
+  version      Int                 @default(1)
+  syncStatus   KnowledgeSyncStatus @default(PENDING)
+  chunkCount   Int                 @default(0)
+  lastError    String?
+  lastSyncedAt DateTime?
+
+  serviceId String?     @db.Uuid
+  service   AppService? @relation(fields: [serviceId], references: [id])
+
+  postmortemId String?     @unique @db.Uuid
+  postmortem   Postmortem? @relation(fields: [postmortemId], references: [id])
+
+  chunks KnowledgeChunk[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([sourceType, sourceKey])
+  @@index([serviceId, syncStatus], map: "idx_kdoc_service_status")
+}
+
+model KnowledgeChunk {
+  id         String            @id @default(uuid(7)) @db.Uuid
+  documentId String            @db.Uuid
+  document   KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  serviceId  String?             @db.Uuid
+  sourceType KnowledgeSourceType
+
+  chunkIndex Int
+  sectionTitle String?
+  content String
+  contentHash String
+  tokenCount Int
+  metadata Json?
+
+  embedding Unsupported("vector(768)")?
+  searchVector Unsupported("tsvector")?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([documentId, chunkIndex])
+  @@index([serviceId, sourceType], map: "idx_kchunk_tenant_scope")
+  @@index([contentHash], map: "idx_kchunk_content_hash")
+  @@index([searchVector], type: Gin ,map: "idx_kchunk_search_gin")
 }

@@ -1,8 +1,8 @@
 import { Client } from 'pg';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { applyMigrations } from '../helpers/migrations';
-import { testDatabaseUrl, withDatabase } from '../helpers/test-env';
+import { applyMigrations } from '../helpers/migrations.js';
+import { testDatabaseUrl, withDatabase } from '../helpers/test-env.js';
 
 const scratchName = `ims_migrate_check_${Date.now()}`;
 let admin: Client;
@@ -334,6 +334,57 @@ describe('migrations', () => {
          WHERE table_name = 'Notification' AND column_name = 'deliveryStatus'`,
       );
       expect(def.rows[0].column_default).toContain('REQUESTED');
+    } finally {
+      await client.end();
+    }
+  });
+
+  it('installs pgvector, knowledge tables, HNSW/GIN indexes, and tsvector triggers', async () => {
+    const client = new Client({ connectionString: withDatabase(testDatabaseUrl(), scratchName) });
+    await client.connect();
+    try {
+      await client.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+      await applyMigrations(client);
+
+      const ext = await client.query<{ extname: string }>(
+        `SELECT extname FROM pg_extension WHERE extname = 'vector'`,
+      );
+      expect(ext.rows).toHaveLength(1);
+
+      const tables = await client.query<{ tablename: string }>(
+        `SELECT tablename FROM pg_tables
+         WHERE schemaname = 'public' AND tablename IN ('KnowledgeDocument', 'KnowledgeChunk')`,
+      );
+      expect(tables.rows.map((r) => r.tablename).sort()).toEqual([
+        'KnowledgeChunk',
+        'KnowledgeDocument',
+      ]);
+
+      const indexes = await client.query<{ indexname: string }>(
+        `SELECT indexname FROM pg_indexes
+         WHERE indexname IN (
+           'idx_kchunk_embedding_hnsw',
+           'idx_kchunk_search_gin',
+           'idx_incident_search_gin',
+           'idx_investigation_gate_lookup'
+         )`,
+      );
+      expect(indexes.rows.map((r) => r.indexname).sort()).toEqual([
+        'idx_incident_search_gin',
+        'idx_investigation_gate_lookup',
+        'idx_kchunk_embedding_hnsw',
+        'idx_kchunk_search_gin',
+      ]);
+
+      const triggers = await client.query<{ tgname: string }>(
+        `SELECT tgname FROM pg_trigger
+         WHERE tgname IN ('trg_kchunk_search_vector', 'trg_incident_search_vector')
+           AND NOT tgisinternal`,
+      );
+      expect(triggers.rows.map((t) => t.tgname).sort()).toEqual([
+        'trg_incident_search_vector',
+        'trg_kchunk_search_vector',
+      ]);
     } finally {
       await client.end();
     }
