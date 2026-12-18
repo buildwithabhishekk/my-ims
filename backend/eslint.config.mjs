@@ -13,8 +13,16 @@ export default tseslint.config(
 
   // CommonJS tool configs (jest.config.js, ...)
   {
-    files: ['**/*.js'],
-    languageOptions: { sourceType: 'commonjs' },
+    files: ['**/*.js', '**/*.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: {
+        module: 'readonly',
+        require: 'readonly',
+        __dirname: 'readonly',
+        process: 'readonly',
+      },
+    },
   },
 
   {
