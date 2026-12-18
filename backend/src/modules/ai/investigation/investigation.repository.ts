@@ -11,6 +11,18 @@ import type { InvestigationBrief, ValidatedEvidence } from './investigation.outp
 
 type Db = TransactionClient;
 
+export interface InvestigationCompletionTelemetry {
+  signalHash?: string;
+  alertCountAtRun?: number;
+  parentInvestigationId?: string | null;
+  toolTrace?: unknown;
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedTokens?: number;
+  estimatedCostUsd?: number;
+  latencyMs?: number;
+}
+
 /** What an endpoint needs of the incident: its team (the gate) and nothing else. */
 export function findIncidentScope(db: Db, incidentId: string): Promise<{ teamId: string } | null> {
   return db.incident.findUnique({ where: { id: incidentId }, select: { teamId: true } });

@@ -23,3 +23,29 @@ export {
   runEvaluation,
   type EvaluationDeps,
 } from './evaluation/evaluation.service.js';
+
+export {
+  estimateGeminiCostUsd,
+  InvestigationUsageAccumulator,
+  parseGeminiUsageMetadata,
+  resolveModelPricing,
+  type AiCallUsage,
+  type GeminiUsageMetadata,
+  type InvestigationTelemetrySnapshot,
+  type InvestigationTraceStep,
+} from './usage/ai-usage.tracker.js';
+export {
+  buildIncidentDigest,
+  computeIncidentSignalHash,
+  selectFirstAndLatestAlerts,
+  type IncidentDigest,
+  type IncidentDigestSource,
+} from './investigation/investigation.digest.js';
+export {
+  DEFAULT_COST_GATE_CONFIG,
+  evaluateCostGate,
+  hasMaterialAlertSurge,
+  runInvestigationCostGate,
+  type CostGateConfig,
+  type CostGateDecision,
+} from './investigation/investigation.gate.js';
