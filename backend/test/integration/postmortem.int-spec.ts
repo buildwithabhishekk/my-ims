@@ -1,19 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import * as auditModule from '../../src/infra/audit/append-audit-event';
-import { getPrisma, runInTransaction } from '../../src/infra/db/prisma';
-import { enqueueOutbox } from '../../src/infra/jobs/outbox';
-import { processOutboxJob } from '../../src/infra/jobs/processor';
-import { runRelayCycle } from '../../src/infra/jobs/relay';
-import { getRedis } from '../../src/infra/redis/redis';
-import { AiProviderError } from '../../src/modules/ai/ai-provider';
-import { FakeAiProvider } from '../../src/modules/ai/fake-ai-provider';
-import { POSTMORTEM_INSTRUCTIONS } from '../../src/modules/ai/postmortem.prompt';
-import { createPostmortemProcessor } from '../../src/modules/ai/postmortem.processor';
-import * as enqueueModule from '../../src/modules/notifications/enqueue-notification';
-import { buildTestApp } from '../helpers/app';
-import { bearer, createTeam, createUser, login, resetState } from '../helpers/identity';
-import { FakeGateway, testJobsConfig } from '../helpers/jobs';
+import * as auditModule from '../../src/infra/audit/append-audit-event.js';
+import { getPrisma, runInTransaction } from '../../src/infra/db/prisma.js';
+import { enqueueOutbox } from '../../src/infra/jobs/outbox.js';
+import { processOutboxJob } from '../../src/infra/jobs/processor.js';
+import { runRelayCycle } from '../../src/infra/jobs/relay.js';
+import { getRedis } from '../../src/infra/redis/redis.js';
+import { AiProviderError } from '../../src/modules/ai/ai-provider.js';
+import { FakeAiProvider } from '../../src/modules/ai/fake-ai-provider.js';
+import { POSTMORTEM_INSTRUCTIONS } from '../../src/modules/ai/postmortem.prompt.js';
+import { createPostmortemProcessor } from '../../src/modules/ai/postmortem.processor.js';
+import * as enqueueModule from '../../src/modules/notifications/enqueue-notification.js';
+import { buildTestApp } from '../helpers/app.js';
+import { bearer, createTeam, createUser, login, resetState } from '../helpers/identity.js';
+import { FakeGateway, testJobsConfig } from '../helpers/jobs.js';
 
 // Everything the code under test logs is captured, to prove no prompt, incident text or model
 // output reaches a log.
