@@ -27,6 +27,8 @@ import {
   createNotificationProcessor,
   createSendGridEmailProvider,
 } from '../modules/notifications/index.js';
+import { createKnowledgeSyncProcessor } from '../modules/knowledge/index.js';
+
 
 /**
  * Composition point of the worker process. Slices that own a consumer register their processor
@@ -77,6 +79,11 @@ export function startWorkers(): JobsRuntime {
     createInvestigationProcessor({ provider: aiProvider, maxAttempts: jobs.executionAttempts }),
   );
 
+  registerProcessor(
+    QUEUES.KNOWLEDGE_SYNC,
+    createKnowledgeSyncProcessor({ maxAttempts: jobs.executionAttempts }),
+  );
+
   // SLICE-07: the same gateway publishes outbox events and schedules the delayed milestone jobs.
   const connection = createRedisConnection('general');
   const gateway = createBullmqGateway(connection, jobs.executionAttempts);
@@ -105,3 +112,4 @@ export function startWorkers(): JobsRuntime {
     },
   };
 }
+
