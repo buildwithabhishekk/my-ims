@@ -7,6 +7,6 @@ module.exports = {
   // Prisma's generated client imports './x.js' for TypeScript sources.
   moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
   transform: {
-    '^.+\\.ts$': ['ts-jest', { tsconfig: 'tsconfig.json', diagnostics: { ignoreCodes: [151002] } }],
+    '^.+\\.ts$': '<rootDir>/jest.ts-transform.cjs',
   },
 };
