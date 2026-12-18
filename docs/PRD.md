@@ -137,7 +137,7 @@ The MVP provides a focused incident lifecycle from authenticated alert ingestion
 | FR-001 | Authenticated alert ingestion      | The system exposes authenticated ingestion endpoints for supported external alert sources.                                                                                                                                                                                                                                                    |
 | FR-002 | Webhook replay protection          | Alert requests use the authentication and replay checks supported by the source, including signature, timestamp, and event ID validation where applicable.                                                                                                                                                                                    |
 | FR-003 | Alert source identity              | The system identifies an external alert using the source and a stable source-provided alert identifier when available.                                                                                                                                                                                                                        |
-| FR-004 | Alert deduplication                | Repeated delivery of the same alert is associated with an existing unresolved incident when one exists rather than creating another unresolved incident.                                                                                                                                                                                      |
+| FR-004 | Alert deduplication and grouping   | Repeated delivery of the same alert identity is associated with the existing unresolved incident for the same team and affected service. Accepted firing alerts are grouped into that one active incident; a partial unique database constraint permits only one `OPEN`, `ACKNOWLEDGED`, or `MITIGATING` incident per team/service. |
 | FR-005 | Initial severity                   | Every new incident has an initial severity. A recognized source severity is mapped to P0-P3; otherwise the service default severity is used.                                                                                                                                                                                                  |
 | FR-006 | Incident persistence               | After authentication, validation, identity checks, and deduplication, the system persists the alert and incident before asynchronous AI triage begins.                                                                                                                                                                                        |
 | FR-007 | Asynchronous AI triage             | AI triage runs asynchronously after incident persistence and does not block incident creation.                                                                                                                                                                                                                                                |
@@ -159,9 +159,9 @@ The MVP provides a focused incident lifecycle from authenticated alert ingestion
 | FR-023 | Severity-sensitive SLA             | If severity changes, subsequent SLA evaluation uses the SLA associated with the latest severity. The worker evaluates whether the current incident has crossed the applicable warning or breach threshold.                                                                                                                                    |
 | FR-024 | Notifications                      | The system sends relevant incident notifications to the recipients defined for each event (team members, assignee, Team Lead, fallback Admin as applicable), resolved when the event is committed.                                                                                                                                                                                                                                                      |
 | FR-025 | Notification reliability           | Notification processing is asynchronous, retryable, and safe to repeat.                                                                                                                                                                                                                                                                       |
-| FR-026 | Postmortem generation              | After an incident reaches RESOLVED, an asynchronous worker generates a structured AI postmortem draft from recorded incident data.                                                                                                                                                                                                            |
-| FR-027 | Postmortem failure handling        | Failure of postmortem generation does not reopen or invalidate a RESOLVED incident. Generation can be retried.                                                                                                                                                                                                                                |
-| FR-028 | Postmortem review                  | An authorized Engineer, Team Lead, or Admin reviews and updates the postmortem draft before the incident is CLOSED.                                                                                                                                                                                                                           |
+| FR-026 | Postmortem generation              | When an incident reaches `RESOLVED`, resolution creates a postmortem row with `generationStatus = GENERATING` and `reviewStatus = PENDING`; an asynchronous worker may complete it as `DRAFT` or leave it `FAILED`.                                                                                                                                 |
+| FR-027 | Postmortem failure and retry       | A generation failure does not reopen or invalidate a `RESOLVED` incident. Authorized users can retry generation, which returns the row to `GENERATING`, or a chain member can create the postmortem manually after failure.                                                                                                                                 |
+| FR-028 | Postmortem review                  | A chain member edits a `DRAFT`, then approves it with `reviewStatus = REVIEWED`; approval atomically closes the incident. Manual postmortem creation also atomically sets the postmortem to `DRAFT/REVIEWED` and closes the incident. Chain membership is required for approval and manual creation. |
 | FR-029 | AI provenance                      | The system records the model, model version, generation timestamp, prompt/version, input data/reference information, and human review metadata for AI-generated postmortems.                                                                                                                                                                  |
 | FR-030 | Idempotent alert processing        | Repeated processing of the same alert must not create duplicate unresolved incidents or duplicate business actions.                                                                                                                                                                                                                           |
 | FR-031 | Idempotent queue processing        | Repeated execution of the same asynchronous job must not create duplicate business actions.                                                                                                                                                                                                                                                   |
@@ -380,6 +380,34 @@ FIRING → RESOLVED
 ```
 
 The source alert state is separate from the IMS incident lifecycle.
+
+### Postmortem State
+
+The postmortem has independent generation and human-review states:
+
+```text
+Generation: GENERATING → DRAFT
+                         ↘ FAILED → (retry → GENERATING) or (manual creation → DRAFT)
+
+Review: PENDING → REVIEWED
+```
+
+`GENERATING`, `DRAFT`, and `FAILED` are the generation states. `PENDING`, `REJECTED`, and `REVIEWED` are the review states, although the implemented API currently edits and approves only `PENDING` drafts and uses `REVIEWED` at closure. Manual creation reuses a failed postmortem row and atomically sets both lifecycle outcomes to `DRAFT` and `REVIEWED`.
+
+Postmortem generation begins only after resolution. Generation failure leaves the incident `RESOLVED`; retry or manual creation remains available. Approval and manual creation each atomically close the incident and cannot be repeated on the terminal `CLOSED` incident.
+
+### Investigation State
+
+```text
+REQUESTED → RUNNING → COMPLETED
+                    ↘ FAILED
+```
+
+Investigations are advisory and never change incident lifecycle state. A request uses a required idempotency key and creates a `REQUESTED` record and asynchronous outbox work; successful execution becomes `COMPLETED` with evidence and a brief, while provider or retrieval failure becomes `FAILED`. A terminal `FAILED` investigation is not retried from the old request; a new idempotency key creates a new request.
+
+### Alert Grouping
+
+Accepted firing alerts with an equivalent active identity are grouped onto the existing unresolved incident for the same team and affected service. A source `RESOLVED` delivery records source resolution and does not move the IMS incident to `RESOLVED`. Resolving an IMS incident clears the alerts' active identity keys, allowing a later firing delivery to create a new incident.
 
 ---
 
@@ -633,7 +661,8 @@ ALERT_SOURCE_UPDATED
 | -------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
 | Alert source   | Sends operational alerts to IMS                | Authenticated ingestion and conversion to the common alert format |
 | Email provider | Delivers incident notifications                | Asynchronous, retryable, and safe to repeat                       |
-| LLM provider   | Provides AI alert triage and postmortem drafts | Advisory AI; failure does not block the incident lifecycle        |
+| LLM provider   | Provides AI alert triage, postmortem drafts and investigation briefs | Advisory AI; failures do not block the incident lifecycle |
+| Knowledge store | Stores reviewable service knowledge used for retrieval | PostgreSQL full-text search and optional vector retrieval are implemented in the data model; the knowledge pipeline is in active implementation |
 
 The MVP supports multiple external alert sources through the same common ingestion process. Source-specific details are handled by the integration layer and do not change the main incident workflow.
 
@@ -770,13 +799,14 @@ Retry implementation details are part of the engineering design, but the MVP req
 - Authentication.
 - Role-based authorization.
 - Team-level isolation.
+- React web UI for public/login, team dashboard, incident feed and detail, lifecycle/timeline/SLA views, postmortem and investigation routes, and administrator/system pages. The UI uses the same server contracts and role guards; browser-level end-to-end verification may remain incomplete for scaffolds.
 - User, team, and service management.
-- Escalation policy configuration.
+- Escalation policy configuration: each service has exactly one inline escalation policy containing level 1, level 2, level 3 and fallback Admin users.
 - Authenticated alert ingestion.
 - Alert source authentication and replay protection.
 - Per-source inbound rate limiting.
 - Alert normalization and identity.
-- Alert deduplication.
+- Alert deduplication and one unresolved incident per team/affected service, with later firing alerts grouped onto that incident.
 - Original alert payload preservation.
 - Initial severity from source severity or service default.
 - Incident creation.
@@ -793,6 +823,7 @@ Retry implementation details are part of the engineering design, but the MVP req
 - Safe repeated asynchronous job processing.
 - AI-assisted alert triage.
 - AI-assisted incident investigation using relevant recorded IMS knowledge and evidence references.
+- Knowledge/RAG data models and ingestion foundations for postmortems and other knowledge documents, including PostgreSQL full-text and pgvector support. These foundations are active implementation work and are not represented as verified end-to-end product capabilities.
 - AI-generated postmortem draft.
 - An operator-run AI evaluation of recurring patterns across a service's investigation evidence, stored for manual review.
 - Human postmortem review.
@@ -896,6 +927,10 @@ Potential future extensions include:
 | RD-051 | Acknowledging an incident with no assignee assigns the acknowledging user.                                                          | An existing assignee is unchanged; the acknowledgement actor is still stored separately. |
 | RD-052 | Execution retries use 5 attempts with exponential backoff.                                                                          | Exhausted work becomes a dead-letter record that an operator re-drives manually; publication to the queue is retried until Redis recovers. |
 | RD-053 | A failed postmortem generation can be retried or replaced by a manual postmortem.                                                   | Approving or manually creating the postmortem closes the incident atomically; only escalation-chain members may do so. |
+| RD-054 | A service has exactly one escalation policy.                                                                                         | The policy is created with the service and contains level 1, level 2, level 3 and fallback Admin users; it is updated rather than replaced or deleted. |
+| RD-055 | Accepted firing alerts are grouped per team and affected service.                                                                    | A partial database constraint allows only one `OPEN`, `ACKNOWLEDGED`, or `MITIGATING` incident per team/service; resolving IMS incident clears active alert identities. |
+| RD-056 | The full-stack React frontend mirrors the implemented API and role boundaries.                                                       | Incident feed/detail, lifecycle, timeline/SLA, postmortem, investigation, and admin routes are present; their browser-level end-to-end status varies by page. |
+| RD-057 | Knowledge/RAG persistence is implemented at the schema and pipeline-in-progress level.                                               | `KnowledgeDocument` and `KnowledgeChunk` support PostgreSQL full-text and 768-dimension vector embeddings; production knowledge synchronization and end-to-end retrieval remain subject to active implementation and verification. |
 
 ---
 

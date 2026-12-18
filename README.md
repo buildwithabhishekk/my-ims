@@ -1,224 +1,144 @@
-# Incident Management System Backend
+# Incident Management System (IMS)
 
-This backend service powers the incident management platform and follows a modular, layered architecture for maintainability and scalability.
+IMS is a backend-first incident response platform for engineering teams. It turns incoming alerts into trackable incidents and gives responders a consistent way to coordinate ownership, severity, service-level targets (SLAs), communication, and learning after an incident.
 
-## Project Structure
+> **Project status:** The backend MVP's 12 feature slices are implemented. Live integrations and production deployment have not been verified. A frontend is not included in the current repository snapshot.
 
-```text
-incident-management-system/
-├── README.md
-├── docs/
-│   ├── API.md
-│   ├── Architecture.md
-│   ├── Basic.md
-│   ├── DB_Schema.md
-│   ├── Domain_Model.md
-│   └── PRD.md
-│
-├── frontend/
-│   └── ...
-│
-└── backend/
-    ├── Dockerfile
-    ├── docker-compose.yml
-    ├── eslint.config.mjs
-    ├── jest.config.js
-    ├── jest.int.config.js
-    ├── package.json
-    ├── tsconfig.json
-    ├── tsconfig.build.json
-    ├── README.md
-    ├── prisma/
-    │   ├── schema.prisma
-    │   └── migrations/
-    │
-    ├── src/
-    │   ├── app.ts
-    │   ├── server.ts
-    │   ├── config/
-    │   │   └── env.ts
-    │   │
-    │   ├── infra/
-    │   │   ├── db/
-    │   │   ├── jobs/
-    │   │   └── redis/
-    │   │
-    │   ├── modules/
-    │   │   ├── aiService/
-    │   │   ├── alerts/
-    │   │   ├── appService/
-    │   │   ├── auth/
-    │   │   ├── incidents/
-    │   │   ├── notifications/
-    │   │   └── users/
-    │   │
-    │   ├── shared/
-    │   │   ├── errors/
-    │   │   │   └── AppError.ts
-    │   │   ├── middleware/
-    │   │   │   ├── error-mapping.ts
-    │   │   │   └── request-ids.ts
-    │   │   └── observability/
-    │   │       └── logger.ts
-    │   │
-    │   ├── workers/
-    │   └── tests/
-    │       ├── factories/
-    │       ├── helpers/
-    │       └── integrations/
-    │
-    └── docs/
-        ├── API-DESIGN-POSTMORTEM.md
-        ├── API.md
-        └── implementation-slices/
-            ├── 00-INDEX.md
-            ├── SLICE-01-identity-access.md
-            ├── SLICE-02-service-catalog-sla-escalation-policy.md
-            ├── SLICE-03-alert-source-trust-gate.md
-            ├── SLICE-04-alert-ingestion-incident-creation.md
-            ├── SLICE-05-incident-lifecycle-assignment.md
-            ├── SLICE-06-incident-visibility-comments-timeline.md
-            ├── SLICE-07-sla-monitoring-escalation.md
-            ├── SLICE-08-outbox-queue-worker-reliability.md
-            ├── SLICE-09-notifications.md
-            ├── SLICE-10-ai-alert-triage.md
-            ├── SLICE-11-postmortem-review-closure.md
-            └── SLICE-12-ai-investigation-evaluation.md
-```
+## The problem
 
-## Module Architecture Pattern
+Production alerts arrive from different tools and formats. Without a shared workflow, teams spend time sorting noisy or repeated alerts, finding an owner, coordinating response, and piecing together what happened afterward. Important decisions can be scattered across systems, making service-level tracking and post-incident learning harder.
 
-Each module in `src/modules` follows a consistent layered structure to keep responsibilities clean and predictable.
+IMS provides a consistent path from an authenticated alert to a reviewed incident record—while keeping responders in control of operational decisions.
+
+## What IMS provides
+
+- **Alert intake:** Accepts signed webhook alerts, validates the source, maps incoming data to a common format, and deduplicates repeated deliveries.
+- **Incident coordination:** Supports incident ownership, severity and status changes, comments, and a durable event timeline.
+- **Access boundaries:** Provides JWT-based authentication, role-aware authorization, and team-scoped access.
+- **SLA and escalation workflows:** Tracks response and resolution targets, issues warnings, and escalates overdue incidents through configured policies.
+- **Reliable background work:** Uses a transactional outbox and queued workers for notifications and other asynchronous tasks.
+- **Post-incident learning:** Generates postmortem drafts for human review and closure.
+- **AI assistance:** Offers alert triage and evidence-grounded investigation briefs. AI suggestions are advisory; responders retain control of incident decisions.
+
+## How it works
 
 ```text
-src/
-└── modules/
-    └── incidents/
-        ├── index.ts                    # public interface; rest of the module is private
-        ├── incidents.routes.ts         # route registration and endpoint definitions
-        │
-        ├── controllers/
-        │   └── incidents.controller.ts # request/response handling
-        │
-        ├── services/
-        │   └── incidents.service.ts    # orchestration and business logic
-        │
-        ├── repositories/
-        │   └── incidents.repository.ts # persistence and data access
-        │
-        ├── schemas/
-        │   └── incidents.schema.ts     # validation and DTO schemas
-        │
-        ├── types/
-        │   ├── incidents.types.ts      # domain and model types
-        │   └── incidents.response.ts   # response payload types
-        │
-        ├── mappers/
-        │   └── incidents.mapper.ts     # entity/data transformation logic
-        │
-        └── tests/
-            ├── incidents.service.test.ts
-            ├── incidents.controller.test.ts
-            └── incidents.integration.test.ts
+Alert source
+    │ signed webhook
+    ▼
+Validate → normalize → deduplicate → persist incident
+                                      │
+                                      ├── API: responders manage the incident
+                                      └── Outbox → queue → workers
+                                                      ├── SLA / escalation
+                                                      ├── notifications
+                                                      └── AI assistance / postmortem
 ```
 
-Typical responsibilities by layer:
+PostgreSQL is the source of truth. The API commits work before asynchronous processing, so queue, email, or AI provider availability does not become a prerequisite for recording an incident.
 
-- `routes`: exposes endpoints and delegates to controllers
-- `controllers`: validates HTTP request context and calls services
-- `services`: contains business rules, orchestration, and domain logic
-- `repositories`: talks to Prisma, databases, or external storage
-- `schemas`: request validation, Zod or similar schema definitions
-- `types`: domain models, payload contracts, and response structures
-- `mappers`: converts persistence entities to domain objects or API responses
-- `tests`: unit, controller, and integration coverage for the module
+## What makes it different
 
-## Recommended Module Layout
+- **One operational record:** Alert context, ownership, decisions, comments, SLA events, and audit history stay connected to the incident.
+- **Designed for failure:** Durable work handoff, retries, and idempotent processing help protect against duplicate deliveries and transient worker or provider failures.
+- **AI with human oversight:** AI runs asynchronously and provides suggestions or drafts—not automatic severity decisions or incident closure.
+- **Built for learning:** Investigation briefs can draw on recorded incident knowledge and reviewed postmortems, with a repeatable evaluation command for retrieval changes.
+- **Modular monolith:** Clear feature boundaries keep the system straightforward to operate while allowing individual capabilities to evolve.
 
-Each feature module should follow the convention below:
+## Core concepts and architecture
 
-```text
-src/
-└── modules/
-    └── <module-name>/
-        ├── index.ts
-        ├── <module-name>.routes.ts
-        ├── controllers/
-        │   └── <module-name>.controller.ts
-        ├── services/
-        │   └── <module-name>.service.ts
-        ├── repositories/
-        │   └── <module-name>.repository.ts
-        ├── schemas/
-        │   └── <module-name>.schema.ts
-        ├── types/
-        │   ├── <module-name>.types.ts
-        │   └── <module-name>.response.ts
-        ├── mappers/
-        │   └── <module-name>.mapper.ts
-        └── tests/
-            ├── <module-name>.service.test.ts
-            ├── <module-name>.controller.test.ts
-            └── <module-name>.integration.test.ts
+| Concept | How IMS uses it |
+|---|---|
+| Modular monolith | Feature modules expose clear interfaces and keep domain logic organized without premature microservices. |
+| Layered design | Routes and controllers handle HTTP, services apply business rules, and repositories manage persistence. |
+| Transactional outbox | Database changes and the intent to run background work are committed together. |
+| Idempotent workers | Retried or redelivered jobs are handled without repeating completed effects. |
+| Human-in-the-loop AI | Triage, investigation, and postmortem output support responders and require human review where operational decisions are involved. |
+| Explicit domain lifecycle | Incident transitions, authorization, SLA rules, and audit events are handled as business rules rather than ad hoc updates. |
+
+## Technology
+
+- **Runtime and API:** Node.js, TypeScript, Express
+- **Data:** PostgreSQL, Prisma
+- **Background processing:** Redis, BullMQ
+- **Validation and observability:** Zod, Pino
+- **Authentication:** JWT, refresh sessions, Argon2
+- **AI and email adapters:** Gemini and SendGrid
+- **Testing:** Jest, Supertest, PostgreSQL/Redis integration tests
+- **Local infrastructure:** Docker Compose
+
+## Run locally
+
+### Prerequisites
+
+- Node.js 22 or later
+- Docker and Docker Compose
+
+### Setup
+
+From the repository root, open a terminal in `backend`:
+
+```powershell
+cd backend
+npm ci
+Copy-Item .env.example .env
 ```
 
-This structure keeps each feature isolated, easy to test, and easier to extend as the platform grows.
+Edit `.env` and set development-only secrets and required configuration. Start the local database and Redis:
 
-Architecture
-    - [ ✔️ ] Express vs NestJS frozen [Express chosen]
-    - [ ✔️ ] Modular monolith frozen
-    - [ ✔️ ] module boundary rule frozen
-    - [ ✔️ ] Controller → Service → Repository frozen
-    - [ ✔️ ] cross-module public-interface rule frozen
-    - [ ✔️ ] app.ts / server.ts distinction frozen
-    - [ ✔️ ] infrastructure boundary frozen
+```powershell
+docker compose up -d postgres redis
+npx prisma migrate deploy
+npm run build
+```
 
-  Runtime
-    - [ ✔️ ] Node.js
-    - [ ✔️ ] TypeScript
-    - [ ✔️ ] Express
-    - [ ✔️ ] Zod
-    - [ ✔️ ] Pino
-    - [ ✔️ ] Jest
-    - [ ✔️ ] Supertest
+Create the initial admin user and alert source using the values in `.env`:
 
-  Data
-    - [ ✔️ ] PostgreSQL
-    - [ ✔️ ] Prisma
-    - [ ✔️ ] Prisma migration strategy
-    - [ ✔️ ] transaction ownership rule
-    - [ ✔️ ] DB constraint philosophy
-    - [ ✔️ ] real PostgreSQL integration-test strategy
+```powershell
+npm run seed:admin
+npm run seed:alert-source
+```
 
-  Infrastructure
-    - [ ✔️ ] Redis
-    - [ ✔️ ] BullMQ
-    - [ ✔️ ] Docker Compose
-    - [ ✔️ ] environment configuration
-    - [ ✔️ ] logging
-    - [ ✔️ ] health/readiness
+Start the API:
 
-  Security
-  - [ ✔️ ] JWT
-  - [ ✔️ ] refresh session
-  - [ ✔️ ] Argon2
-  - [ ✔️ ] authorization boundary
-  - [ ✔️ ] request context
-  - [ ✔️ ] secret handling
+```powershell
+npm start
+```
 
-Development workflow
-    - [ ✔️ ] slice = persistent capability context
-    - [ ✔️ ] implementation guide = execution process
-    - [ ✔️ ] AGENTS = global agent rules
-    - [ ✔️ ] PROJECT_STATE = current implementation state
-    - [ ✔️ ] TEST_STATUS = evidence
-    - [ ✔️ ] SESSION_CHECKPOINT = continuity
-    - [ ✔️ ] no slice-specific implementation workflow duplication
-    
-  Repository
-- [ ✔️ ] directory structure frozen
-- [ ✔️ ] naming conventions frozen
-- [ ✔️ ] module structure convention frozen
-- [ ✔️ ] test structure frozen
-- [ ✔️ ] config structure frozen
-- [ ✔️ ] migration location frozen
+To run background workers, open a second terminal in `backend` and start the worker process:
+
+```powershell
+npm run start:worker
+```
+
+The worker requires its configured queue, SLA, notification, investigation, and AI settings. Configure real Gemini or SendGrid credentials before expecting live provider calls. Do not use the example secrets in production.
+
+## Development checks
+
+Run these commands from `backend`:
+
+```powershell
+npm run typecheck
+npm test
+npm run test:int
+```
+
+Integration tests require PostgreSQL and Redis. Additional commands, including linting and AI evaluation, are available in [`backend/package.json`](./backend/package.json).
+
+## Future scope
+
+Potential next steps—not current capabilities—include:
+
+- On-call schedules and richer team collaboration.
+- More alert-source adapters, alert correlation, and noise suppression.
+- ChatOps, real-time and multi-channel notifications, and a public status page.
+- Broader knowledge sources and evaluation for AI-assisted investigations.
+- Automated remediation, only with explicit human approval and defined safety controls.
+
+## Documentation
+
+- [Product requirements](./docs/PRD.md)
+- [Architecture and design decisions](./docs/Architecture.md)
+- [API reference](./docs/API.md)
+- [Domain model](./docs/Domain_Model.md)
+- [Implementation status and feature slices](./backend/docs/implementation-slices/PROJECT_STATUS.md)
