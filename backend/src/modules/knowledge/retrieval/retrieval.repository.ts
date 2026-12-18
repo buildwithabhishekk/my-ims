@@ -273,17 +273,17 @@ export async function queryPastIncidentsFts(
  * - Side effects: Executes one read-only SQL query on `Alert` joined with `Incident`.
  */
 export async function queryExactAlertHistory(
-    db: Db,
-    params: AlertHistoryQueryParams,
+  db: Db,
+  params: AlertHistoryQueryParams,
 ): Promise<ExactAlertHistoryHit[]> {
-    if (!params.fingerprint && !params.alertName) return [];
+  if (!params.fingerprint && !params.alertName) return [];
 
-    return db.$queryRaw<ExactAlertHistoryHit[]>`
+  return db.$queryRaw<ExactAlertHistoryHit[]>`
     SELECT
       a."id" AS "alertId",
-      a."name" AS "alertName",
-      a."fingerprint",
-      a."severity"::text AS "severity",
+      COALESCE(a."name", 'Unnamed Alert') AS "alertName",
+      a."sourceFingerprint" AS "fingerprint",
+      COALESCE(a."initialSeverity"::text, a."sourceSeverity", 'UNKNOWN') AS "severity",
       a."createdAt" AS "alertCreatedAt",
       i."id" AS "incidentId",
       i."title" AS "incidentTitle",
@@ -295,7 +295,7 @@ export async function queryExactAlertHistory(
     WHERE (${params.serviceId}::uuid IS NULL OR i."affectedServiceId" = ${params.serviceId}::uuid)
       AND (${params.excludeIncidentId}::uuid IS NULL OR i."id" <> ${params.excludeIncidentId}::uuid)
       AND (
-        (${params.fingerprint}::text IS NOT NULL AND a."fingerprint" = ${params.fingerprint}::text)
+        (${params.fingerprint}::text IS NOT NULL AND a."sourceFingerprint" = ${params.fingerprint}::text)
         OR (${params.alertName}::text IS NOT NULL AND a."name" = ${params.alertName}::text)
       )
     ORDER BY a."createdAt" DESC, a."id" DESC
