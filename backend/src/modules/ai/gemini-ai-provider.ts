@@ -4,6 +4,10 @@ import {
   type AiGenerateResult,
   type AiProvider,
 } from './ai-provider.js';
+import {
+  parseGeminiUsageMetadata,
+  type GeminiUsageMetadata,
+} from './usage/ai-usage.tracker.js';
 
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_RETRY_AFTER_MS = 10 * 60 * 1000;
@@ -52,6 +56,13 @@ function isTimeout(error: unknown): boolean {
   return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
 }
 
+/** Extracts `usageMetadata` when present on a Gemini `generateContent` response body. */
+function usageMetadataOf(body: unknown): GeminiUsageMetadata | undefined {
+  const raw = (body as { usageMetadata?: unknown } | null)?.usageMetadata;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
+  return raw as GeminiUsageMetadata;
+}
+
 /**
  * Gemini `generateContent` (`POST /v1beta/models/<model>:generateContent`) over HTTPS with the
  * global `fetch`; no vendor SDK. The key travels only in the `x-goog-api-key` header. The task's
@@ -72,6 +83,7 @@ export function createGeminiAiProvider(
 
   return {
     async generate(request: AiGenerateRequest): Promise<AiGenerateResult> {
+      const startedAtMs = Date.now();
       let response: Response;
       try {
         response = await fetchImpl(url, {
@@ -105,11 +117,24 @@ export function createGeminiAiProvider(
         throw new AiProviderError(isTimeout(error) ? 'TIMEOUT' : 'UNAVAILABLE', status);
       }
       const reported = (body as { modelVersion?: unknown } | null)?.modelVersion;
+      const modelVersion =
+        typeof reported === 'string' && reported.length > 0 ? reported : config.model;
+      const usageMetadata = usageMetadataOf(body);
+
       return {
         text: textOf(body),
         model: config.model,
         // Gemini reports the exact version it served; fall back to the requested model id.
-        modelVersion: typeof reported === 'string' && reported.length > 0 ? reported : config.model,
+        modelVersion,
+        ...(usageMetadata
+          ? {
+            usage: parseGeminiUsageMetadata(
+              modelVersion,
+              usageMetadata,
+              Date.now() - startedAtMs,
+            ),
+          }
+          : {}),
       };
     },
   };

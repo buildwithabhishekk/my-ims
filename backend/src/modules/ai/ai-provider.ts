@@ -8,16 +8,18 @@
  * What a provider is given: the task's instructions and the allow-listed input fields. The input
  * is a flat record so a test can assert exactly which fields leave the system.
  */
-export type AiGenerateRequest = {
-  instructions: string;
-  input: Readonly<Record<string, string | readonly string[] | null>>;
-};
+import type { AiCallUsage } from './usage/ai-usage.tracker.js';
 
 export type AiGenerateResult = {
-  /** The model's answer, unparsed. */
   text: string;
   model: string;
   modelVersion: string;
+  usage?: AiCallUsage;
+};
+
+export type AiGenerateRequest = {
+  instructions: string;
+  input: Readonly<Record<string, string | readonly string[] | null>>;
 };
 
 export type AiProviderErrorKind =
