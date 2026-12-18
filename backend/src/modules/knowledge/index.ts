@@ -48,3 +48,18 @@ export async function getKnowledgeHealthStats() {
         fts: Number(stats.fts),
     };
 }
+
+export {
+    findExactAlertHistory,
+    searchKnowledgeBase,
+    searchPastIncidents,
+} from './retrieval/retrieval.service.js';
+export type {
+    ExactAlertHistoryHit,
+    ExactAlertHistoryInput,
+    HybridChunkHit,
+    HybridKbSearchInput,
+    HybridKbSearchResponse,
+    PastIncidentHit,
+    PastIncidentSearchInput,
+} from './retrieval/retrieval.types.js';
