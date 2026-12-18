@@ -35,6 +35,7 @@ const CASES: Case[] = [
   ['ALERT_DUPLICATE', { alertSourceId: 's1' }, { alertSourceId: 's1' }],
   ['AI_TRIAGE_COMPLETED', { createdAt: TS }, { createdAt: TS }],
   ['INCIDENT_CREATED', { incidentId: 'i1' }, { incidentId: 'i1' }],
+  ['ALERT_GROUPED', { alertGrouped: 'a1' }, { alertGrouped: 'a1' }],
   ['ASSIGNED', { from: null, to: B, auto: true }, { from: null, to: bob, auto: true }],
   ['REASSIGNED', { from: A, to: B }, { from: alice, to: bob }],
   ['OPEN', { statusFrom: 'ACKNOWLEDGED' }, { statusFrom: 'ACKNOWLEDGED' }],
@@ -72,9 +73,9 @@ const CASES: Case[] = [
 ];
 
 describe('timeline mapper', () => {
-  it('covers every one of the 22 incident event types', () => {
+  it('covers every one of the 23 incident event types', () => {
     expect(CASES.map(([type]) => type).sort()).toEqual([...INCIDENT_EVENT_TYPES].sort());
-    expect(INCIDENT_EVENT_TYPES).toHaveLength(22);
+    expect(INCIDENT_EVENT_TYPES).toHaveLength(23);
   });
 
   it.each(CASES)('maps %s details', (type, metadata, expected) => {

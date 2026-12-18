@@ -59,6 +59,7 @@ const DETAILS: Record<IncidentEventType, DetailsBuilder> = {
   ALERT_DUPLICATE: texts('alertSourceId'),
   AI_TRIAGE_COMPLETED: texts('createdAt'),
   INCIDENT_CREATED: texts('incidentId'),
+  ALERT_GROUPED: texts('alertGrouped'),
   ASSIGNED: (metadata, user) => ({
     from: userRef(metadata, 'from', user),
     to: userRef(metadata, 'to', user),
