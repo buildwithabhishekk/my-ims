@@ -7,7 +7,7 @@ import type {
 import type { TransactionClient } from '../../../infra/db/prisma.js';
 import type { IncidentSource, PostmortemSource } from './investigation.candidates.js';
 import type { InvestigationFailureReason } from './investigation.failure.js';
-import type { InvestigationBrief, ValidatedEvidence } from './investigation.output.js';
+import type { InvestigationBrief } from './investigation.output.js';
 
 type Db = TransactionClient;
 
@@ -123,6 +123,7 @@ export type InvestigationForWork = {
   incidentId: string;
   requestedById: string;
   input: Prisma.JsonValue;
+  parentInvestigationId: string | null;
 };
 
 export function findInvestigationForWork(
@@ -131,7 +132,7 @@ export function findInvestigationForWork(
 ): Promise<InvestigationForWork | null> {
   return db.investigation.findUnique({
     where: { id: investigationId },
-    select: { id: true, status: true, incidentId: true, requestedById: true, input: true },
+    select: { id: true, status: true, incidentId: true, requestedById: true, input: true, parentInvestigationId: true },
   });
 }
 
@@ -223,14 +224,23 @@ export async function lockInvestigationStatus(
   return rows[0]?.status ?? null;
 }
 
+export type InvestigationEvidenceInput = {
+  id: string;
+  sourceType: string;
+  sourceReference: string;
+  relevance: string;
+  evidenceType: 'FACT' | 'INFERENCE' | 'UNKNOWN';
+  incidentId: string | null;
+};
+
 export type InvestigationSuccess = {
-  evidence: readonly ValidatedEvidence[];
+  evidence: readonly InvestigationEvidenceInput[];
   brief: InvestigationBrief;
   model: string;
   modelVersion: string;
   completedAt: Date;
+  telemetry?: InvestigationCompletionTelemetry;
 };
-
 /** Evidence rows carry the generated candidate id, so the brief's citations resolve to them. */
 export async function storeInvestigationSuccess(
   tx: Db,

@@ -49,3 +49,21 @@ export {
   type CostGateConfig,
   type CostGateDecision,
 } from './investigation/investigation.gate.js';
+
+export {
+  DEFAULT_RAG_ORCHESTRATOR_CONFIG,
+  RagInvestigationOutputError,
+  runRagInvestigationOrchestrator,
+  validateRagBriefAgainstRegistry,
+  type RagOrchestratorConfig,
+  type RagOrchestratorResult,
+  type ValidatedRagBrief,
+  type ValidatedRagEvidenceRow,
+} from './investigation/investigation.orchestrator.js';
+export {
+  RAG_EVIDENCE_SOURCE_TYPES,
+  RagCandidateRegistry,
+  type ProjectedRagCandidate,
+  type RagEvidenceSourceType,
+  type RegisteredRagCandidate,
+} from './investigation/investigation.rag-candidates.js';

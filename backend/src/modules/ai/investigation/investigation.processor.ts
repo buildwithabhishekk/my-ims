@@ -21,24 +21,36 @@ import {
   OutputInvalidError,
   RetrievalFailedError,
 } from './investigation.failure.js';
-import { parseInvestigationOutput } from './investigation.output.js';
+import { InvestigationBrief, parseInvestigationOutput } from './investigation.output.js';
 import { INVESTIGATION_INSTRUCTIONS } from './investigation.prompt.js';
 import {
   claimInvestigation,
   findIncidentForInvestigation,
   findInvestigationForWork,
   findReviewedPostmortems,
+  InvestigationEvidenceInput,
   lockInvestigationStatus,
   markInvestigationFailed,
   resetToRequested,
   storeInvestigationSuccess,
 } from './investigation.repository.js';
 
+import { buildIncidentDigest } from './investigation.digest.js';
+import { loadIncidentDigestSource } from './investigation.gate.repository.js';
+import {
+  RagInvestigationOutputError,
+  runRagInvestigationOrchestrator,
+  type RagOrchestratorConfig,
+} from './investigation.orchestrator.js';
+
 export type InvestigationDeps = {
   provider: AiProvider;
-  /** Total execution attempts per job (SLICE-08); the last failed attempt ends in `FAILED`. */
+  /** Total execution attempts per job; the last failed attempt ends in `FAILED`. */
   maxAttempts: number;
   now?: () => Date;
+  /** Enables the Phase 4 bounded multi-tool RAG orchestrator when true (defaults to false). */
+  ragEnabled?: boolean;
+  ragConfig?: Partial<RagOrchestratorConfig>;
 };
 
 const payloadSchema = z.object({
@@ -91,55 +103,142 @@ export function createInvestigationProcessor(deps: InvestigationDeps): OutboxPro
       }
       if ((await claimInvestigation(db, investigationId)) === 0) return;
 
-      let candidates: EvidenceCandidate[];
-      try {
-        const incident = await findIncidentForInvestigation(db, incidentId);
-        if (incident === null) throw new Error('Incident not found');
-        const postmortems = await findReviewedPostmortems(db, {
-          teamId: incident.teamId,
-          serviceId: incident.serviceId,
-          excludeIncidentId: incidentId,
-          limit: retrievalInput.data.postmortemLimit,
-        });
-        candidates = buildCandidates(incident, postmortems);
-      } catch {
-        throw new RetrievalFailedError();
-      }
+      let briefToStore: InvestigationBrief;
+      let evidenceToStore: readonly InvestigationEvidenceInput[];
+      let modelToStore: string;
+      let modelVersionToStore: string;
+      let telemetryToStore:
+        | {
+          signalHash?: string;
+          alertCountAtRun?: number;
+          parentInvestigationId?: string | null;
+          toolTrace?: unknown;
+          inputTokens?: number;
+          outputTokens?: number;
+          cachedTokens?: number;
+          estimatedCostUsd?: number;
+          latencyMs?: number;
+        }
+        | undefined;
 
-      let generated;
-      try {
-        generated = await deps.provider.generate({
-          instructions: INVESTIGATION_INSTRUCTIONS,
-          input: projectInvestigationInput(candidates),
-        });
-      } catch (error) {
-        throw error instanceof AiProviderError ? toJobError(error) : error;
-      }
+      if (deps.ragEnabled) {
+        let digest;
+        try {
+          const digestSource = await loadIncidentDigestSource(db, incidentId);
+          if (digestSource === null) throw new Error('Incident not found');
+          digest = buildIncidentDigest(digestSource);
+        } catch {
+          throw new RetrievalFailedError();
+        }
 
-      const output = parseInvestigationOutput(generated.text, candidates);
-      if (!output.ok) {
-        logger.warn(
-          {
-            investigationId,
-            incidentId,
-            requestId,
-            fields: output.fields,
-            outcome: 'invalid_output',
-          },
-          'Model output failed validation',
-        );
-        throw new OutputInvalidError();
+        let outcome;
+        try {
+          outcome = await runRagInvestigationOrchestrator({
+            digest,
+            provider: deps.provider,
+            parentInvestigationId: investigation.parentInvestigationId ?? null,
+            config: deps.ragConfig,
+          });
+        } catch (error) {
+          if (error instanceof AiProviderError) throw toJobError(error);
+          if (error instanceof RagInvestigationOutputError) {
+            logger.warn(
+              { investigationId, incidentId, requestId, outcome: 'invalid_output' },
+              'RAG model output failed validation',
+            );
+            throw new OutputInvalidError();
+          }
+          throw new RetrievalFailedError();
+        }
+
+        briefToStore = outcome.brief;
+        evidenceToStore = outcome.evidence.map((e) => ({
+          id: e.id,
+          sourceType: e.sourceType,
+          sourceReference: e.sourceReference,
+          relevance: e.relevanceInfo,
+          evidenceType: e.evidenceType,
+          incidentId: e.incidentId,
+        }));
+        modelToStore = outcome.model;
+        modelVersionToStore = outcome.modelVersion;
+        telemetryToStore = {
+          signalHash: outcome.signalHash,
+          alertCountAtRun: outcome.alertCountAtRun,
+          parentInvestigationId: outcome.parentInvestigationId,
+          toolTrace: outcome.telemetry.toolTrace,
+          inputTokens: outcome.telemetry.inputTokens,
+          outputTokens: outcome.telemetry.outputTokens,
+          cachedTokens: outcome.telemetry.cachedTokens,
+          estimatedCostUsd: outcome.telemetry.estimatedCostUsd,
+          latencyMs: outcome.telemetry.latencyMs,
+        };
+      } else {
+        let candidates: EvidenceCandidate[];
+        try {
+          const incident = await findIncidentForInvestigation(db, incidentId);
+          if (incident === null) throw new Error('Incident not found');
+          const postmortems = await findReviewedPostmortems(db, {
+            teamId: incident.teamId,
+            serviceId: incident.serviceId,
+            excludeIncidentId: incidentId,
+            limit: retrievalInput.data.postmortemLimit,
+          });
+          candidates = buildCandidates(incident, postmortems);
+        } catch {
+          throw new RetrievalFailedError();
+        }
+
+        let generated;
+        try {
+          generated = await deps.provider.generate({
+            instructions: INVESTIGATION_INSTRUCTIONS,
+            input: projectInvestigationInput(candidates),
+          });
+        } catch (error) {
+          throw error instanceof AiProviderError ? toJobError(error) : error;
+        }
+
+        const output = parseInvestigationOutput(generated.text, candidates);
+        if (!output.ok) {
+          logger.warn(
+            {
+              investigationId,
+              incidentId,
+              requestId,
+              fields: output.fields,
+              outcome: 'invalid_output',
+            },
+            'Model output failed validation',
+          );
+          throw new OutputInvalidError();
+        }
+
+        briefToStore = output.brief;
+        evidenceToStore = output.evidence;
+        modelToStore = generated.model;
+        modelVersionToStore = generated.modelVersion;
+        if (generated.usage) {
+          telemetryToStore = {
+            inputTokens: generated.usage.inputTokens,
+            outputTokens: generated.usage.outputTokens,
+            cachedTokens: generated.usage.cachedTokens,
+            estimatedCostUsd: generated.usage.estimatedCostUsd,
+            latencyMs: generated.usage.latencyMs,
+          };
+        }
       }
 
       const completedAt = clock();
       const completed = await runInTransaction(async (tx) => {
         if ((await lockInvestigationStatus(tx, investigationId)) !== 'RUNNING') return false;
         await storeInvestigationSuccess(tx, investigationId, {
-          evidence: output.evidence,
-          brief: output.brief,
-          model: generated.model,
-          modelVersion: generated.modelVersion,
+          evidence: evidenceToStore,
+          brief: briefToStore,
+          model: modelToStore,
+          modelVersion: modelVersionToStore,
           completedAt,
+          ...(telemetryToStore ? { telemetry: telemetryToStore } : {}),
         });
         const auditEventId = await appendAuditEvent(tx, {
           incidentId,
@@ -156,13 +255,12 @@ export function createInvestigationProcessor(deps: InvestigationDeps): OutboxPro
         });
         return true;
       });
-
       logger.info(
         {
           investigationId,
           incidentId,
           requestId,
-          model: generated.model,
+          model: modelToStore,
           outcome: completed ? 'completed' : 'lost_race',
           durationMs: Date.now() - started,
         },
