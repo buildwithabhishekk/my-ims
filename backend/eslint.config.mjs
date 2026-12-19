@@ -101,6 +101,10 @@ export default tseslint.config(
                 ['module', { moduleName: 'notifications' }],
               ],
             },
+            {
+              from: [['module', { moduleName: 'ai' }]],
+              allow: [['module', { moduleName: 'knowledge' }]],
+            },
 
             // Workers are composition code: they may use modules, shared and infra
             {

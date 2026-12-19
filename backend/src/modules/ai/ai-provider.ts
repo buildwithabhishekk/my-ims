@@ -19,7 +19,7 @@ export type AiGenerateResult = {
 
 export type AiGenerateRequest = {
   instructions: string;
-  input: Readonly<Record<string, string | readonly string[] | null>>;
+  input: Readonly<Record<string, unknown>>;
 };
 
 export type AiProviderErrorKind =
