@@ -1,10 +1,10 @@
 import { useEffect } from "react";
-import "./App.css";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "react-router";
 import { registerLogoutHandler } from "./lib/api";
 import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { router } from "./routes/Router";
-import { RouterProvider } from "react-router";
+import { ThemeProvider } from "./theme/ThemeProvider";
 
 function App() {
   useEffect(() => {
@@ -14,12 +14,13 @@ function App() {
       router.navigate("/login", { replace: true });
     });
   }, []);
+
   return (
-    <>
+    <ThemeProvider>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>
-    </>
+    </ThemeProvider>
   );
 }
 
