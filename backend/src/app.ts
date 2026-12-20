@@ -74,6 +74,15 @@ export function createApp({
   );
 
   app.use(createHealthRouter(readinessChecks));
+
+  app.set('etag', false);
+
+  app.use('/api/v1', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+    next();
+  });
+  
   app.use('/api/v1', apiRouter);
 
   app.use((_req, res) => {
