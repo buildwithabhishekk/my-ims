@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import type {
   IncidentDetailResponse,
   IncidentStatus,
@@ -11,7 +12,7 @@ const STAGES: { key: IncidentStatus; label: string }[] = [
   { key: "CLOSED", label: "Closed" },
 ];
 
-function formDelta(startIso: string, endIso: string | null): string | null {
+function formatDelta(startIso: string, endIso: string | null): string | null {
   if (!endIso) return null;
   const mins = Math.max(
     0,
@@ -35,73 +36,79 @@ const IncidentLifecycleGraph = ({
   const stageTimestamps: Record<IncidentStatus, string | null> = {
     OPEN: incident.createdAt,
     ACKNOWLEDGED: incident.acknowledgedAt,
-    MITIGATING: null,
+    MITIGATING: incident.severityConfirmedAt,
     RESOLVED: incident.resolvedAt,
     CLOSED: incident.closedAt,
   };
 
   const stageActors: Record<IncidentStatus, string | null> = {
-    OPEN: "Alert System",
+    OPEN: "Alert Ingestion",
     ACKNOWLEDGED: incident.acknowledgedBy?.name ?? null,
-    MITIGATING: incident.currentAssignee?.name ?? null,
+    MITIGATING:
+      incident.severityConfirmedBy?.name ??
+      incident.currentAssignee?.name ??
+      null,
     RESOLVED: incident.resolvedBy?.name ?? null,
     CLOSED: incident.closedBy?.name ?? null,
   };
 
-  // {stageActors[stage.key] && <span className="text-[11px] text-gray-500">by {stageActors[stage.key]}</span>}
-
   return (
-    <div className="rounded border bg-white p-4">
-      <div className="flex items-center justify-between gap-2">
+    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-800 dark:bg-gray-900">
+      <div className="flex items-start justify-between gap-2 overflow-x-auto pb-1">
         {STAGES.map((stage, idx) => {
-          const isCompleted = idx < currentIdx;
-          const isCurrent = idx === currentIdx;
+          const isCompleted = idx < currentIdx || incident.status === "CLOSED";
+          const isCurrent = idx === currentIdx && incident.status !== "CLOSED";
           const ts = stageTimestamps[stage.key];
-
           const delta =
-            stage.key !== "OPEN" ? formDelta(incident.createdAt, ts) : null;
+            stage.key !== "OPEN" ? formatDelta(incident.createdAt, ts) : null;
 
           return (
-            <div key={stage.key} className="flex flex-1 items-center">
+            <div key={stage.key} className="flex min-w-28 flex-1 items-center">
               <div className="flex flex-col items-center text-center">
                 <div
-                  className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ${
+                  className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-all ${
                     isCompleted
-                      ? "bg-green-600 text-white"
+                      ? "bg-emerald-600 text-white dark:bg-emerald-500 dark:text-gray-950"
                       : isCurrent
-                        ? "bg-blue-600 text-white ring-4 ring-blue-100"
-                        : "bg-gray-200 text-gray-500"
+                        ? "bg-amber-500 text-gray-950 ring-4 ring-amber-500/20"
+                        : "bg-gray-200 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
                   }`}
                 >
-                  {isCompleted ? "✓" : idx + 1}
+                  {isCompleted ? <Check className="h-4 w-4" /> : idx + 1}
                 </div>
                 <span
-                  className={`mt-1.5 text-xs font-medium ${
-                    isCurrent ? "text-blue-700" : "text-gray-700"
+                  className={`mt-1.5 text-xs font-semibold ${
+                    isCurrent
+                      ? "text-amber-700 dark:text-amber-400"
+                      : isCompleted
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-gray-500 dark:text-gray-400"
                   }`}
                 >
                   {stage.label}
                 </span>
-                <span className="text-gray-400 text-[11px]">
+                <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">
                   {ts
                     ? new Date(ts).toLocaleTimeString([], {
                         hour: "2-digit",
                         minute: "2-digit",
                       })
-                    : "-"}
-                  {delta ? `${delta}` : ""}
+                    : "—"}
+                  {delta ? ` (${delta})` : ""}
                 </span>
                 {stageActors[stage.key] && (
-                  <span className="text-[11px] text-gray-500">
-                    by {stageActors[stage.key]}
+                  <span className="max-w-28 truncate text-[11px] text-gray-400 dark:text-gray-500">
+                    {stageActors[stage.key]}
                   </span>
                 )}
               </div>
 
               {idx < STAGES.length - 1 && (
                 <div
-                  className={`mx-2 h-0.5 flex-1 ${
-                    idx < currentIdx ? "bg-green-500" : "bg-gray-200"
+                  className={`mx-2 mb-8 h-0.5 flex-1 rounded ${
+                    idx < currentIdx
+                      ? "bg-emerald-500"
+                      : "bg-gray-200 dark:bg-gray-800"
                   }`}
                 />
               )}
