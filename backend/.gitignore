@@ -8,3 +8,4 @@ generated/prisma
 /dist
 *.tsbuildinfo
 knowledge-docs/
+*.md
