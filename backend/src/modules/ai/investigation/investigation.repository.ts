@@ -73,6 +73,9 @@ export type NewInvestigation = {
   requestedById: string;
   incidentId: string;
   input: Prisma.InputJsonObject;
+  parentInvestigationId?: string | null;
+  signalHash?: string;
+  alertCountAtRun?: number;
 };
 
 export function insertInvestigation(db: Db, data: NewInvestigation): Promise<{ id: string }> {
@@ -258,6 +261,8 @@ export async function storeInvestigationSuccess(
       incidentId: item.incidentId,
     })),
   });
+
+  const t = success.telemetry;
   await tx.investigation.update({
     where: { id: investigationId },
     data: {
@@ -266,6 +271,19 @@ export async function storeInvestigationSuccess(
       completedAt: success.completedAt,
       model: success.model,
       modelVersion: success.modelVersion,
+      ...(t?.signalHash !== undefined ? { signalHash: t.signalHash } : {}),
+      ...(t?.alertCountAtRun !== undefined ? { alertCountAtRun: t.alertCountAtRun } : {}),
+      ...(t?.parentInvestigationId !== undefined
+        ? { parentInvestigationId: t.parentInvestigationId }
+        : {}),
+      ...(t?.toolTrace !== undefined && t.toolTrace !== null
+        ? { toolTrace: t.toolTrace as Prisma.InputJsonValue }
+        : {}),
+      ...(t?.inputTokens !== undefined ? { inputTokens: t.inputTokens } : {}),
+      ...(t?.outputTokens !== undefined ? { outputTokens: t.outputTokens } : {}),
+      ...(t?.cachedTokens !== undefined ? { cachedTokens: t.cachedTokens } : {}),
+      ...(t?.estimatedCostUsd !== undefined ? { estimatedCostUsd: t.estimatedCostUsd } : {}),
+      ...(t?.latencyMs !== undefined ? { latencyMs: t.latencyMs } : {}),
     },
   });
 }
@@ -290,6 +308,10 @@ export async function deleteExpiredInvestigations(
   if (expired.length === 0) return 0;
   const ids = expired.map((row) => row.id);
   await tx.evidence.deleteMany({ where: { investigationId: { in: ids } } });
+  await tx.investigation.updateMany({
+    where: { parentInvestigationId: { in: ids } },
+    data: { parentInvestigationId: null },
+  });
   const removed = await tx.investigation.deleteMany({ where: { id: { in: ids } } });
   return removed.count;
 }

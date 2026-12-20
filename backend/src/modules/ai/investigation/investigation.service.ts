@@ -1,4 +1,7 @@
-import { getInvestigationRetrievalConfig } from '../../../config/env.js';
+import {
+  getInvestigationRagConfig,
+  getInvestigationRetrievalConfig,
+} from '../../../config/env.js';
 import { isUniqueViolation } from '../../../infra/db/errors.js';
 import { getPrisma, runInTransaction } from '../../../infra/db/prisma.js';
 import { enqueueOutbox, OUTBOX_EVENT_TYPES } from '../../../infra/jobs/index.js';
@@ -22,6 +25,7 @@ import {
 } from './investigation.repository.js';
 import type { ListInvestigationsQuery } from './investigation.schema.js';
 import type { InvestigationResponse } from './investigation.types.js';
+import { runInvestigationCostGate } from './investigation.gate.js';
 
 export type InvestigationServiceDeps = {
   limiter: InvestigationRateLimiter;
@@ -113,10 +117,23 @@ async function resolveExisting(
   return toInvestigationResponse(row);
 }
 
+/** Computes seconds remaining until 00:00 UTC for daily-budget `Retry-After` headers. */
+function secondsUntilNextUtcDay(nowMs = Date.now()): number {
+  const now = new Date(nowMs);
+  const nextUtcMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+  );
+  return Math.max(1, Math.ceil((nextUtcMidnight - nowMs) / 1000));
+}
+
 /**
  * N1: one transaction inserts the `REQUESTED` investigation (its `input` holds the retrieval
  * parameters only) and writes `INVESTIGATION_REQUESTED` to the outbox. The key is globally unique:
  * a replay returns the existing resource, and of simultaneous identical requests one creates.
+ * When `INVESTIGATION_COST_GATE_ENABLED=true`, the 4-stage Cost Gate coalesces in-flight runs,
+ * reuses fresh briefs when no new signals exist, and enforces per-incident/daily spend ceilings.
  */
 export async function createInvestigation(
   auth: AuthContext,
@@ -127,7 +144,67 @@ export async function createInvestigation(
   const replay = await resolveExisting(auth, incidentId, idempotencyKey);
   if (replay !== null) return { created: false, investigation: replay };
 
+  let gateData:
+    | {
+      parentInvestigationId: string | null;
+      signalHash: string;
+      alertCountAtRun: number;
+    }
+    | undefined;
+
+  const ragCfg = getInvestigationRagConfig();
+  if (ragCfg.costGateEnabled) {
+    const decision = await runInvestigationCostGate({
+      incidentId,
+      config: {
+        cooldownMs: ragCfg.cooldownMs,
+        maxRunsPerIncidentWindow: ragCfg.maxRunsPerIncident24h,
+        dailyBudgetUsd: ragCfg.dailyBudgetUsd,
+      },
+    });
+
+    if (decision !== null && decision.action === 'COALESCE_IN_FLIGHT') {
+      const existing = await findInvestigationDetail(
+        getPrisma(),
+        incidentId,
+        decision.existingInvestigationId,
+      );
+      if (existing !== null) {
+        return { created: false, investigation: toInvestigationResponse(existing) };
+      }
+    }
+
+    if (decision !== null && decision.action === 'SKIP_REUSE') {
+      if (decision.existingInvestigationId !== null) {
+        const existing = await findInvestigationDetail(
+          getPrisma(),
+          incidentId,
+          decision.existingInvestigationId,
+        );
+        if (existing !== null) {
+          return { created: false, investigation: toInvestigationResponse(existing) };
+        }
+      }
+      throw new TooManyRequestsError(
+        decision.reason === 'DAILY_BUDGET_EXCEEDED'
+          ? 'Daily AI investigation budget reached; try again tomorrow'
+          : 'Incident investigation run cap reached for the current 24-hour window',
+        decision.reason,
+        decision.retryAfterSeconds ?? secondsUntilNextUtcDay(),
+      );
+    }
+
+    if (decision !== null && decision.action === 'RUN') {
+      gateData = {
+        parentInvestigationId: decision.parentInvestigationId,
+        signalHash: decision.digest.signalHash,
+        alertCountAtRun: decision.digest.totalAlertCount,
+      };
+    }
+  }
+
   const input = { postmortemLimit: getInvestigationRetrievalConfig().postmortemLimit };
+
   try {
     const investigation = await runInTransaction(async (tx) => {
       const { id } = await insertInvestigation(tx, {
@@ -135,6 +212,7 @@ export async function createInvestigation(
         requestedById: auth.userId,
         incidentId,
         input,
+        ...(gateData === undefined ? {} : gateData),
       });
       await enqueueOutbox(tx, {
         eventType: OUTBOX_EVENT_TYPES.INVESTIGATION_REQUESTED,
