@@ -254,4 +254,110 @@ describe('investigation.orchestrator', () => {
             }),
         ).rejects.toThrow(/tool budget was exhausted/);
     });
+
+    it('resolves in 1 LLM call when prefetchEnabled pre-loads KB + alert history before Turn 1', async () => {
+        const id1 = '00000000-0000-4000-8000-000000000001'; // Active INCIDENT
+        const id2 = '00000000-0000-4000-8000-000000000002'; // Pre-fetched RUNBOOK
+
+        const provider = createScriptedProvider([
+            JSON.stringify({
+                action: 'FINAL_BRIEF',
+                brief: {
+                    summary: 'Single-turn synthesis grounded by upfront pre-fetched runbook.',
+                    findings: [{ text: 'P2024 pool timeout observed.', evidenceIds: [id1] }],
+                    possibleAreas: [{ text: 'Idle transactions saturating RDS.', evidenceIds: [id2] }],
+                    suggestedSteps: [{ text: 'Terminate blocking PIDs per runbook.', evidenceIds: [id2] }],
+                    evidence: [
+                        { id: id1, sourceType: 'INCIDENT', evidenceType: 'FACT', relevanceInfo: 'Active incident.' },
+                        { id: id2, sourceType: 'RUNBOOK', evidenceType: 'FACT', relevanceInfo: 'Pre-fetched runbook.' },
+                    ],
+                    limitations: 'Live pg_stat_activity output not attached.',
+                },
+            }),
+        ]);
+
+        const outcome = await runRagInvestigationOrchestrator({
+            digest: makeDigest(),
+            provider,
+            config: { prefetchEnabled: true },
+            toolDeps,
+            idFactory: sequentialIds(),
+        });
+
+        expect(outcome.telemetry.callCount).toBe(1);
+        expect(outcome.evidence.map((e) => e.sourceType)).toEqual(['INCIDENT', 'RUNBOOK']);
+        expect(outcome.telemetry.toolTrace.filter((s) => s.kind === 'TOOL_CALL')).toHaveLength(2);
+    });
+
+    it('repairs one invalid brief in-loop using validationRepairNotice instead of failing immediately', async () => {
+        const id1 = '00000000-0000-4000-8000-000000000001';
+        const provider = createScriptedProvider([
+            // Turn 1: malformed JSON
+            'not valid json',
+            // Turn 2: repaired valid brief
+            JSON.stringify({
+                action: 'FINAL_BRIEF',
+                brief: {
+                    summary: 'Repaired grounded brief.',
+                    findings: [{ text: 'P2024 errors observed.', evidenceIds: [id1] }],
+                    possibleAreas: [],
+                    suggestedSteps: [],
+                    evidence: [
+                        { id: id1, sourceType: 'INCIDENT', evidenceType: 'FACT', relevanceInfo: 'Active incident.' },
+                    ],
+                    limitations: 'Limited telemetry.',
+                },
+            }),
+        ]);
+
+        const outcome = await runRagInvestigationOrchestrator({
+            digest: makeDigest(),
+            provider,
+            config: { maxValidationRepairs: 1 },
+            toolDeps,
+            idFactory: sequentialIds(),
+        });
+
+        expect(outcome.brief.summary).toBe('Repaired grounded brief.');
+        expect(outcome.telemetry.callCount).toBe(2);
+    });
+
+    it('forces allowTools=false when elapsed wall-clock time exceeds 75% of maxDurationMs', async () => {
+        const id1 = '00000000-0000-4000-8000-000000000001';
+        const provider = createScriptedProvider([
+            JSON.stringify({
+                action: 'CALL_TOOLS',
+                calls: [{ tool: 'search_knowledge_base', args: { query: 'first' } }],
+            }),
+            // Turn 2 arrives past 75% of maxDurationMs -> must return FINAL_BRIEF
+            JSON.stringify({
+                action: 'FINAL_BRIEF',
+                brief: {
+                    summary: 'Forced early synthesis before lease expiry.',
+                    findings: [{ text: 'P2024 observed.', evidenceIds: [id1] }],
+                    possibleAreas: [],
+                    suggestedSteps: [],
+                    evidence: [
+                        { id: id1, sourceType: 'INCIDENT', evidenceType: 'FACT', relevanceInfo: 'Active incident.' },
+                    ],
+                    limitations: 'Time budget reached.',
+                },
+            }),
+        ]);
+
+        // First call at t=0, Turn 1 check at t=0, Turn 2 check jumps to t=40_000 (>= 75% of 45_000)
+        const times = [0, 0, 40_000, 41_000];
+        let idx = 0;
+        const outcome = await runRagInvestigationOrchestrator({
+            digest: makeDigest(),
+            provider,
+            config: { maxToolRounds: 3, maxDurationMs: 45_000 },
+            toolDeps,
+            idFactory: sequentialIds(),
+            nowMs: () => times[Math.min(idx++, times.length - 1)]!,
+        });
+
+        expect(outcome.brief.summary).toBe('Forced early synthesis before lease expiry.');
+        expect(outcome.telemetry.callCount).toBe(2);
+    });
 });

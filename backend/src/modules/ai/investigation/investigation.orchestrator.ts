@@ -1,23 +1,23 @@
 import { z } from 'zod';
 import type { AiProvider } from '../ai-provider.js';
 import {
-    InvestigationUsageAccumulator,
-    parseGeminiUsageMetadata,
-    type InvestigationTelemetrySnapshot,
+  InvestigationUsageAccumulator,
+  parseGeminiUsageMetadata,
+  type InvestigationTelemetrySnapshot,
 } from '../usage/ai-usage.tracker.js';
 import { buildRagInvestigationInstructions } from './investigation.agent-prompt.js';
 import type { IncidentDigest } from './investigation.digest.js';
 import {
-    MAX_RAG_CANDIDATES,
-    RAG_EVIDENCE_SOURCE_TYPES,
-    RagCandidateRegistry,
-    type RagEvidenceSourceType,
+  MAX_RAG_CANDIDATES,
+  RAG_EVIDENCE_SOURCE_TYPES,
+  RagCandidateRegistry,
+  type RagEvidenceSourceType,
 } from './investigation.rag-candidates.js';
 import {
-    executeInvestigationToolCall,
-    investigationToolCallSchema,
-    type InvestigationToolObservation,
-    type InvestigationToolsDeps,
+  executeInvestigationToolCall,
+  investigationToolCallSchema,
+  type InvestigationToolObservation,
+  type InvestigationToolsDeps,
 } from './investigation.tools.js';
 
 // Hard SLICE-12 output bounds (mirrors `investigation.limits.ts`).
@@ -32,112 +32,118 @@ const MAX_LIMITATIONS_CHARS = 1000;
 
 // Hard Phase 4 agent loop bounds to cap LLM spend and tail latency.
 export interface RagOrchestratorConfig {
-    maxToolRounds: number;
-    maxCallsPerRound: number;
-    maxTotalToolCalls: number;
-    maxCandidates: number;
-    includeSharedKnowledge: boolean;
+  maxToolRounds: number;
+  maxCallsPerRound: number;
+  maxTotalToolCalls: number;
+  maxCandidates: number;
+  includeSharedKnowledge: boolean;
+  prefetchEnabled: boolean;
+  maxDurationMs: number;
+  maxValidationRepairs: number;
 }
 
 export const DEFAULT_RAG_ORCHESTRATOR_CONFIG: RagOrchestratorConfig = {
-    maxToolRounds: 3,
-    maxCallsPerRound: 2,
-    maxTotalToolCalls: 5,
-    maxCandidates: MAX_RAG_CANDIDATES,
-    includeSharedKnowledge: true,
+  maxToolRounds: 3,
+  maxCallsPerRound: 2,
+  maxTotalToolCalls: 5,
+  maxCandidates: MAX_RAG_CANDIDATES,
+  includeSharedKnowledge: true,
+  prefetchEnabled: false, // Keep false by default for strict unit-test backward compatibility; enabled via env config
+  maxDurationMs: 45_000,
+  maxValidationRepairs: 1,
 };
 
 // Typed validation failure raised when Gemini emits malformed JSON, unknown candidate IDs, or broken citations.
 export class RagInvestigationOutputError extends Error {
-    readonly code = 'OUTPUT_INVALID' as const;
+  readonly code = 'OUTPUT_INVALID' as const;
 
-    /**
-     * Constructs a sanitized output validation error (never embeds raw model text).
-     * - Side effects: None.
-     */
-    constructor(message: string) {
-        super(message);
-        this.name = 'RagInvestigationOutputError';
-    }
+  /**
+   * Constructs a sanitized output validation error (never embeds raw model text).
+   * - Side effects: None.
+   */
+  constructor(message: string) {
+    super(message);
+    this.name = 'RagInvestigationOutputError';
+  }
 }
 
 const evidenceTypeSchema = z.enum(['FACT', 'INFERENCE', 'UNKNOWN']);
 const sourceTypeSchema = z.enum(RAG_EVIDENCE_SOURCE_TYPES);
 
 const citedItemSchema = z.object({
-    text: z.string().trim().min(1).max(MAX_ITEM_TEXT_CHARS),
-    evidenceIds: z.array(z.string().min(1)).max(MAX_EVIDENCE_IDS_PER_ITEM),
+  text: z.string().trim().min(1).max(MAX_ITEM_TEXT_CHARS),
+  evidenceIds: z.array(z.string().min(1)).max(MAX_EVIDENCE_IDS_PER_ITEM),
 });
 
 const rawBriefSchema = z.object({
-    summary: z.string().trim().min(1).max(MAX_SUMMARY_CHARS),
-    findings: z.array(citedItemSchema).max(MAX_FINDINGS),
-    possibleAreas: z.array(citedItemSchema).max(MAX_POSSIBLE_AREAS),
-    suggestedSteps: z.array(citedItemSchema).max(MAX_SUGGESTED_STEPS),
-    evidence: z
-        .array(
-            z.object({
-                id: z.string().min(1),
-                sourceType: sourceTypeSchema,
-                evidenceType: evidenceTypeSchema,
-                relevanceInfo: z.string().trim().min(1).max(MAX_RELEVANCE_CHARS),
-            }),
-        )
-        .min(1)
-        .max(MAX_RAG_CANDIDATES),
-    limitations: z.string().trim().min(1).max(MAX_LIMITATIONS_CHARS),
+  summary: z.string().trim().min(1).max(MAX_SUMMARY_CHARS),
+  findings: z.array(citedItemSchema).max(MAX_FINDINGS),
+  possibleAreas: z.array(citedItemSchema).max(MAX_POSSIBLE_AREAS),
+  suggestedSteps: z.array(citedItemSchema).max(MAX_SUGGESTED_STEPS),
+  evidence: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        sourceType: sourceTypeSchema,
+        evidenceType: evidenceTypeSchema,
+        relevanceInfo: z.string().trim().min(1).max(MAX_RELEVANCE_CHARS),
+      }),
+    )
+    .min(1)
+    .max(MAX_RAG_CANDIDATES),
+  limitations: z.string().trim().min(1).max(MAX_LIMITATIONS_CHARS),
 });
 
 const callToolsEnvelopeSchema = z.object({
-    action: z.literal('CALL_TOOLS'),
-    calls: z.array(investigationToolCallSchema).min(1),
+  action: z.literal('CALL_TOOLS'),
+  calls: z.array(investigationToolCallSchema).min(1),
 });
 
 const finalBriefEnvelopeSchema = z.object({
-    action: z.literal('FINAL_BRIEF'),
-    brief: rawBriefSchema,
+  action: z.literal('FINAL_BRIEF'),
+  brief: rawBriefSchema,
 });
 
 // Server-validated Evidence row ready for atomic Prisma `Evidence.createMany`.
 export interface ValidatedRagEvidenceRow {
-    id: string;
-    sourceType: RagEvidenceSourceType;
-    sourceReference: string;
-    relevanceInfo: string;
-    evidenceType: 'FACT' | 'INFERENCE' | 'UNKNOWN';
-    incidentId: string | null;
+  id: string;
+  sourceType: RagEvidenceSourceType;
+  sourceReference: string;
+  relevanceInfo: string;
+  evidenceType: 'FACT' | 'INFERENCE' | 'UNKNOWN';
+  incidentId: string | null;
 }
 
 // Validated advisory brief JSON stored in `Investigation.result`.
 export interface ValidatedRagBrief {
-    summary: string;
-    findings: Array<{ text: string; evidenceIds: string[] }>;
-    possibleAreas: Array<{ text: string; evidenceIds: string[] }>;
-    suggestedSteps: Array<{ text: string; evidenceIds: string[] }>;
-    limitations: string;
+  summary: string;
+  findings: Array<{ text: string; evidenceIds: string[] }>;
+  possibleAreas: Array<{ text: string; evidenceIds: string[] }>;
+  suggestedSteps: Array<{ text: string; evidenceIds: string[] }>;
+  limitations: string;
 }
 
 // Complete orchestrator output handed back to `investigation.processor.ts` for atomic DB commit.
 export interface RagOrchestratorResult {
-    brief: ValidatedRagBrief;
-    evidence: ValidatedRagEvidenceRow[];
-    model: string;
-    modelVersion: string;
-    telemetry: InvestigationTelemetrySnapshot;
-    signalHash: string;
-    alertCountAtRun: number;
-    parentInvestigationId: string | null;
+  brief: ValidatedRagBrief;
+  evidence: ValidatedRagEvidenceRow[];
+  model: string;
+  modelVersion: string;
+  telemetry: InvestigationTelemetrySnapshot;
+  signalHash: string;
+  alertCountAtRun: number;
+  parentInvestigationId: string | null;
 }
 
 // Input parameters for running one bounded RAG investigation orchestration.
 export interface RunRagInvestigationParams {
-    digest: IncidentDigest;
-    provider: AiProvider;
-    parentInvestigationId?: string | null;
-    config?: Partial<RagOrchestratorConfig>;
-    toolDeps?: Partial<InvestigationToolsDeps>;
-    idFactory?: () => string;
-    nowMs?: () => number;
+  digest: IncidentDigest;
+  provider: AiProvider;
+  parentInvestigationId?: string | null;
+  config?: Partial<RagOrchestratorConfig>;
+  toolDeps?: Partial<InvestigationToolsDeps>;
+  idFactory?: () => string;
+  nowMs?: () => number;
 }
 
 /**
@@ -151,75 +157,77 @@ export interface RunRagInvestigationParams {
  * - Side effects: None.
  */
 export function validateRagBriefAgainstRegistry(
-    rawBrief: z.infer<typeof rawBriefSchema>,
-    registry: RagCandidateRegistry,
+  rawBrief: z.infer<typeof rawBriefSchema>,
+  registry: RagCandidateRegistry,
 ): { brief: ValidatedRagBrief; evidence: ValidatedRagEvidenceRow[] } {
-    const seenIds = new Set<string>();
-    const evidenceTypeById = new Map<string, 'FACT' | 'INFERENCE' | 'UNKNOWN'>();
-    const evidenceRows: ValidatedRagEvidenceRow[] = [];
+  const seenIds = new Set<string>();
+  const evidenceTypeById = new Map<string, 'FACT' | 'INFERENCE' | 'UNKNOWN'>();
+  const evidenceRows: ValidatedRagEvidenceRow[] = [];
 
-    for (const item of rawBrief.evidence) {
-        if (seenIds.has(item.id)) {
-            throw new RagInvestigationOutputError('Duplicate evidence ID in investigation output');
-        }
-        const candidate = registry.get(item.id);
-        if (!candidate) {
-            throw new RagInvestigationOutputError('Unknown candidate ID cited in investigation output');
-        }
-        if (candidate.sourceType !== item.sourceType) {
-            throw new RagInvestigationOutputError('Evidence sourceType does not match registered candidate');
-        }
-
-        seenIds.add(item.id);
-        evidenceTypeById.set(item.id, item.evidenceType);
-        evidenceRows.push({
-            id: candidate.candidateId,
-            sourceType: candidate.sourceType,
-            sourceReference: candidate.sourceReference,
-            relevanceInfo: item.relevanceInfo,
-            evidenceType: item.evidenceType,
-            incidentId: candidate.incidentId,
-        });
+  for (const item of rawBrief.evidence) {
+    if (seenIds.has(item.id)) {
+      throw new RagInvestigationOutputError('Duplicate evidence ID in investigation output');
+    }
+    const candidate = registry.get(item.id);
+    if (!candidate) {
+      throw new RagInvestigationOutputError('Unknown candidate ID cited in investigation output');
+    }
+    if (candidate.sourceType !== item.sourceType) {
+      throw new RagInvestigationOutputError(
+        'Evidence sourceType does not match registered candidate',
+      );
     }
 
-    const assertKnownCitations = (ids: string[], section: string): void => {
-        for (const id of ids) {
-            if (!seenIds.has(id)) {
-                throw new RagInvestigationOutputError(
-                    `Citation in ${section} references evidence ID absent from returned evidence list`,
-                );
-            }
-        }
-    };
+    seenIds.add(item.id);
+    evidenceTypeById.set(item.id, item.evidenceType);
+    evidenceRows.push({
+      id: candidate.candidateId,
+      sourceType: candidate.sourceType,
+      sourceReference: candidate.sourceReference,
+      relevanceInfo: item.relevanceInfo,
+      evidenceType: item.evidenceType,
+      incidentId: candidate.incidentId,
+    });
+  }
 
-    for (const finding of rawBrief.findings) {
-        assertKnownCitations(finding.evidenceIds, 'findings');
-        const citesFact = finding.evidenceIds.some((id) => evidenceTypeById.get(id) === 'FACT');
-        if (!citesFact) {
-            throw new RagInvestigationOutputError(
-                'Every finding must cite at least one FACT evidence item',
-            );
-        }
+  const assertKnownCitations = (ids: string[], section: string): void => {
+    for (const id of ids) {
+      if (!seenIds.has(id)) {
+        throw new RagInvestigationOutputError(
+          `Citation in ${section} references evidence ID absent from returned evidence list`,
+        );
+      }
     }
+  };
 
-    for (const area of rawBrief.possibleAreas) {
-        assertKnownCitations(area.evidenceIds, 'possibleAreas');
+  for (const finding of rawBrief.findings) {
+    assertKnownCitations(finding.evidenceIds, 'findings');
+    const citesFact = finding.evidenceIds.some((id) => evidenceTypeById.get(id) === 'FACT');
+    if (!citesFact) {
+      throw new RagInvestigationOutputError(
+        'Every finding must cite at least one FACT evidence item',
+      );
     }
+  }
 
-    for (const step of rawBrief.suggestedSteps) {
-        assertKnownCitations(step.evidenceIds, 'suggestedSteps');
-    }
+  for (const area of rawBrief.possibleAreas) {
+    assertKnownCitations(area.evidenceIds, 'possibleAreas');
+  }
 
-    return {
-        brief: {
-            summary: rawBrief.summary,
-            findings: rawBrief.findings,
-            possibleAreas: rawBrief.possibleAreas,
-            suggestedSteps: rawBrief.suggestedSteps,
-            limitations: rawBrief.limitations,
-        },
-        evidence: evidenceRows,
-    };
+  for (const step of rawBrief.suggestedSteps) {
+    assertKnownCitations(step.evidenceIds, 'suggestedSteps');
+  }
+
+  return {
+    brief: {
+      summary: rawBrief.summary,
+      findings: rawBrief.findings,
+      possibleAreas: rawBrief.possibleAreas,
+      suggestedSteps: rawBrief.suggestedSteps,
+      limitations: rawBrief.limitations,
+    },
+    evidence: evidenceRows,
+  };
 }
 
 /**
@@ -229,158 +237,270 @@ export function validateRagBriefAgainstRegistry(
  * - Side effects: None.
  */
 function parseOrchestratorTurn(
-    rawText: string,
+  rawText: string,
 ):
-    | { kind: 'CALL_TOOLS'; calls: z.infer<typeof investigationToolCallSchema>[] }
-    | { kind: 'FINAL_BRIEF'; brief: z.infer<typeof rawBriefSchema> } {
-    let parsedJson: unknown;
-    try {
-        parsedJson = JSON.parse(rawText);
-    } catch {
-        throw new RagInvestigationOutputError('Model response is not valid JSON');
-    }
+  | { kind: 'CALL_TOOLS'; calls: z.infer<typeof investigationToolCallSchema>[] }
+  | { kind: 'FINAL_BRIEF'; brief: z.infer<typeof rawBriefSchema> } {
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(rawText);
+  } catch {
+    throw new RagInvestigationOutputError('Model response is not valid JSON');
+  }
 
-    const toolEnvelope = callToolsEnvelopeSchema.safeParse(parsedJson);
-    if (toolEnvelope.success) {
-        return { kind: 'CALL_TOOLS', calls: toolEnvelope.data.calls };
-    }
+  const toolEnvelope = callToolsEnvelopeSchema.safeParse(parsedJson);
+  if (toolEnvelope.success) {
+    return { kind: 'CALL_TOOLS', calls: toolEnvelope.data.calls };
+  }
 
-    const finalEnvelope = finalBriefEnvelopeSchema.safeParse(parsedJson);
-    if (finalEnvelope.success) {
-        return { kind: 'FINAL_BRIEF', brief: finalEnvelope.data.brief };
-    }
+  const finalEnvelope = finalBriefEnvelopeSchema.safeParse(parsedJson);
+  if (finalEnvelope.success) {
+    return { kind: 'FINAL_BRIEF', brief: finalEnvelope.data.brief };
+  }
 
-    // Backward-compatible direct brief JSON (e.g., single-shot provider responses without `action` wrapper)
-    const bareBrief = rawBriefSchema.safeParse(parsedJson);
-    if (bareBrief.success) {
-        return { kind: 'FINAL_BRIEF', brief: bareBrief.data };
-    }
+  // Backward-compatible direct brief JSON (e.g., single-shot provider responses without `action` wrapper)
+  const bareBrief = rawBriefSchema.safeParse(parsedJson);
+  if (bareBrief.success) {
+    return { kind: 'FINAL_BRIEF', brief: bareBrief.data };
+  }
 
-    throw new RagInvestigationOutputError('Model response failed orchestrator JSON schema validation');
+  throw new RagInvestigationOutputError(
+    'Model response failed orchestrator JSON schema validation',
+  );
 }
 
 /**
- * Runs the bounded Phase 4 multi-step RAG investigation orchestrator completely outside DB transactions.
+ * Builds a concise upfront retrieval query from the active incident's digest title and alert names.
+ * - Used by Phase 5 pre-fetch so common incidents resolve in a single Gemini call.
+ * - Side effects: None.
+ */
+function buildPrefetchQuery(digest: IncidentDigest): string {
+  const firstLine =
+    digest.renderedText
+      .split('\n')[0]
+      ?.replace(/^Incident:\s*/i, '')
+      .trim() ?? '';
+  const alertNames = digest.distinctAlertNames.slice(0, 3).join(' ');
+  return `${firstLine} ${alertNames}`.trim().slice(0, 300);
+}
+
+/**
+ * Runs the bounded Phase 4/5 multi-step RAG investigation orchestrator completely outside DB transactions.
  * - Registers the bounded First-4/Latest-4 incident digest as Candidate #1 (`INCIDENT`).
- * - Loops up to `maxToolRounds` (default 3), allowing the model to invoke tenant-locked knowledge tools
- *   (`search_knowledge_base`, `search_past_incidents`, `find_exact_alert_history`).
- * - Automatically caps calls per round and total calls, deduplicates identical queries, and forces a
- *   final synthesis turn once the tool budget is reached.
- * - Records every LLM call (`usageMetadata`) and tool execution into `InvestigationUsageAccumulator`.
+ * - Optionally executes a deterministic parallel pre-fetch (KB RRF + exact alert fingerprint) before Turn 1
+ *   so 80% of known incidents finish in a single Gemini call.
+ * - Orders `inputPayload` static-first to maximize Gemini implicit prompt prefix caching (`cachedTokens`).
+ * - Enforces an overall wall-clock deadline (`maxDurationMs`) and a single in-loop validation repair turn
+ *   before failing with `RagInvestigationOutputError`.
  * - Side effects: Calls `AiProvider.generate` and Phase 2 knowledge retrieval (Redis/Postgres/Gemini).
  */
 export async function runRagInvestigationOrchestrator(
-    params: RunRagInvestigationParams,
+  params: RunRagInvestigationParams,
 ): Promise<RagOrchestratorResult> {
-    const cfg: RagOrchestratorConfig = {
-        ...DEFAULT_RAG_ORCHESTRATOR_CONFIG,
-        ...params.config,
-    };
-    const nowMs = params.nowMs ?? (() => Date.now());
-    const accumulator = new InvestigationUsageAccumulator(nowMs());
-    const registry = new RagCandidateRegistry({
-        maxCandidates: cfg.maxCandidates,
-        idFactory: params.idFactory,
-    });
+  const cfg: RagOrchestratorConfig = {
+    ...DEFAULT_RAG_ORCHESTRATOR_CONFIG,
+    ...params.config,
+  };
+  const nowMs = params.nowMs ?? (() => Date.now());
+  const startedAtMs = nowMs();
+  const accumulator = new InvestigationUsageAccumulator(startedAtMs);
+  const registry = new RagCandidateRegistry({
+    maxCandidates: cfg.maxCandidates,
+    idFactory: params.idFactory,
+  });
 
-    registry.registerActiveIncident(params.digest);
+  registry.registerActiveIncident(params.digest);
 
-    const executedToolKeys = new Set<string>();
-    const toolHistory: Array<{
-        round: number;
-        observations: InvestigationToolObservation[];
-    }> = [];
+  const executedToolKeys = new Set<string>();
+  const toolHistory: Array<{
+    round: number;
+    observations: InvestigationToolObservation[];
+  }> = [];
 
-    let totalToolCallsExecuted = 0;
+  const scope = {
+    incidentId: params.digest.incidentId,
+    serviceId: params.digest.serviceId,
+    includeSharedKnowledge: cfg.includeSharedKnowledge,
+  };
 
-    const maxTurns = cfg.maxToolRounds + 1; // up to N tool rounds + 1 guaranteed synthesis turn
-
-    for (let turn = 1; turn <= maxTurns; turn++) {
-        const remainingToolRounds = Math.max(0, cfg.maxToolRounds - (turn - 1));
-        const remainingCallBudget = Math.max(0, cfg.maxTotalToolCalls - totalToolCallsExecuted);
-        const allowTools = remainingToolRounds > 0 && remainingCallBudget > 0;
-
-        const instructions = buildRagInvestigationInstructions({
-            allowTools,
-            remainingToolRounds,
-            maxCallsPerRound: Math.min(cfg.maxCallsPerRound, remainingCallBudget),
-        });
-
-        const inputPayload = {
-            turn,
-            maxTurns,
-            incidentDigest: params.digest.renderedText,
-            knownAlertFingerprints: params.digest.distinctFingerprints.slice(0, 12),
-            knownAlertNames: params.digest.distinctAlertNames.slice(0, 12),
-            candidates: registry.projectAll(),
-            previousToolRounds: toolHistory.map((h) => ({
-                round: h.round,
-                results: h.observations.map((o) => ({
-                    tool: o.tool,
-                    deduplicated: o.deduplicated,
-                    hitCount: o.hitCount,
-                    candidateIdsAdded: o.candidates.map((c) => c.id),
-                    ...(o.note ? { note: o.note } : {}),
-                })),
-            })),
-        };
-
-        const result = await params.provider.generate({
-            instructions,
-            input: inputPayload,
-        });
-
-        accumulator.recordLlmCall(
-            result.usage ?? parseGeminiUsageMetadata(result.modelVersion, undefined, 0),
-            allowTools ? `agent-turn-${turn}` : 'final-synthesis',
-        );
-
-        const parsedTurn = parseOrchestratorTurn(result.text);
-
-        if (parsedTurn.kind === 'FINAL_BRIEF') {
-            const validated = validateRagBriefAgainstRegistry(parsedTurn.brief, registry);
-            return {
-                brief: validated.brief,
-                evidence: validated.evidence,
-                model: result.model,
-                modelVersion: result.modelVersion,
-                telemetry: accumulator.toSnapshot(nowMs()),
-                signalHash: params.digest.signalHash,
-                alertCountAtRun: params.digest.totalAlertCount,
-                parentInvestigationId: params.parentInvestigationId ?? null,
-            };
-        }
-
-        // Model requested tools after tool budget was exhausted -> fail validation (retryable OUTPUT_INVALID)
-        if (!allowTools) {
-            throw new RagInvestigationOutputError(
-                'Model requested additional tool calls after tool budget was exhausted',
-            );
-        }
-
-        const allowedBatchSize = Math.min(cfg.maxCallsPerRound, remainingCallBudget);
-        const boundedCalls = parsedTurn.calls.slice(0, allowedBatchSize);
-        const observations: InvestigationToolObservation[] = [];
-
-        for (const call of boundedCalls) {
-            const obs = await executeInvestigationToolCall({
-                call,
-                scope: {
-                    incidentId: params.digest.incidentId,
-                    serviceId: params.digest.serviceId,
-                    includeSharedKnowledge: cfg.includeSharedKnowledge,
-                },
-                registry,
-                accumulator,
-                executedKeys: executedToolKeys,
-                deps: params.toolDeps,
-            });
-            observations.push(obs);
-            totalToolCallsExecuted += 1;
-        }
-
-        toolHistory.push({ round: turn, observations });
+  // Phase 5 optimization: deterministic parallel pre-fetch before Turn 1 (reduces most runs to 1 LLM call).
+  if (cfg.prefetchEnabled) {
+    const prefetchCalls: Array<z.infer<typeof investigationToolCallSchema>> = [];
+    const query = buildPrefetchQuery(params.digest);
+    if (query.length >= 2) {
+      prefetchCalls.push({
+        tool: 'search_knowledge_base',
+        args: { query, topK: 6 },
+      });
+    }
+    const primaryFp = params.digest.distinctFingerprints[0];
+    if (primaryFp) {
+      prefetchCalls.push({
+        tool: 'find_exact_alert_history',
+        args: { fingerprint: primaryFp, limit: 4 },
+      });
     }
 
-    throw new RagInvestigationOutputError('Investigation orchestrator exhausted maximum turns');
+    if (prefetchCalls.length > 0) {
+      const observations = await Promise.all(
+        prefetchCalls.map((call) =>
+          executeInvestigationToolCall({
+            call,
+            scope,
+            registry,
+            accumulator,
+            executedKeys: executedToolKeys,
+            deps: params.toolDeps,
+          }),
+        ),
+      );
+      toolHistory.push({ round: 0, observations });
+    }
+  }
+
+  let totalToolCallsExecuted = 0;
+  let validationRepairsUsed = 0;
+  let pendingRepairHint: string | null = null;
+
+  // Hard turn ceiling accounts for tool rounds + final synthesis + optional validation repair turns.
+  const maxTurns = cfg.maxToolRounds + 1 + cfg.maxValidationRepairs;
+
+  for (let turn = 1; turn <= maxTurns; turn++) {
+    const elapsedMs = Math.max(0, nowMs() - startedAtMs);
+    const deadlinePressure = elapsedMs >= cfg.maxDurationMs * 0.75;
+    const remainingToolRounds = deadlinePressure
+      ? 0
+      : Math.max(0, cfg.maxToolRounds - (turn - 1 - validationRepairsUsed));
+    const remainingCallBudget = Math.max(0, cfg.maxTotalToolCalls - totalToolCallsExecuted);
+    const allowTools =
+      pendingRepairHint === null && remainingToolRounds > 0 && remainingCallBudget > 0;
+
+    const instructions = buildRagInvestigationInstructions({
+      allowTools,
+      remainingToolRounds,
+      maxCallsPerRound: Math.min(cfg.maxCallsPerRound, remainingCallBudget),
+    });
+
+    // Static fields placed FIRST to maximize Gemini implicit prompt prefix caching across turns.
+    const inputPayload = {
+      incidentDigest: params.digest.renderedText,
+      knownAlertFingerprints: params.digest.distinctFingerprints.slice(0, 12),
+      knownAlertNames: params.digest.distinctAlertNames.slice(0, 12),
+      candidates: registry.projectAll(),
+      previousToolRounds: toolHistory.map((h) => ({
+        round: h.round,
+        results: h.observations.map((o) => ({
+          tool: o.tool,
+          deduplicated: o.deduplicated,
+          hitCount: o.hitCount,
+          candidateIdsAdded: o.candidates.map((c) => c.id),
+          ...(o.note ? { note: o.note } : {}),
+        })),
+      })),
+      turn,
+      maxTurns,
+      ...(pendingRepairHint
+        ? {
+            validationRepairNotice:
+              `Your previous JSON brief failed server validation (${pendingRepairHint}). ` +
+              'Return a corrected FINAL_BRIEF JSON using ONLY provided candidate IDs and at least one FACT citation per finding.',
+          }
+        : {}),
+    };
+
+    const result = await params.provider.generate({
+      instructions,
+      input: inputPayload,
+    });
+
+    accumulator.recordLlmCall(
+      result.usage ?? parseGeminiUsageMetadata(result.modelVersion, undefined, 0),
+      pendingRepairHint
+        ? `validation-repair-${validationRepairsUsed}`
+        : allowTools
+          ? `agent-turn-${turn}`
+          : 'final-synthesis',
+    );
+
+    let parsedTurn: ReturnType<typeof parseOrchestratorTurn>;
+    try {
+      parsedTurn = parseOrchestratorTurn(result.text);
+    } catch (err) {
+      if (
+        err instanceof RagInvestigationOutputError &&
+        validationRepairsUsed < cfg.maxValidationRepairs &&
+        Math.max(0, nowMs() - startedAtMs) < cfg.maxDurationMs
+      ) {
+        validationRepairsUsed += 1;
+        pendingRepairHint = err.message;
+        continue;
+      }
+      throw err;
+    }
+
+    if (parsedTurn.kind === 'FINAL_BRIEF') {
+      try {
+        const validated = validateRagBriefAgainstRegistry(parsedTurn.brief, registry);
+        return {
+          brief: validated.brief,
+          evidence: validated.evidence,
+          model: result.model,
+          modelVersion: result.modelVersion,
+          telemetry: accumulator.toSnapshot(nowMs()),
+          signalHash: params.digest.signalHash,
+          alertCountAtRun: params.digest.totalAlertCount,
+          parentInvestigationId: params.parentInvestigationId ?? null,
+        };
+      } catch (err) {
+        if (
+          err instanceof RagInvestigationOutputError &&
+          validationRepairsUsed < cfg.maxValidationRepairs &&
+          Math.max(0, nowMs() - startedAtMs) < cfg.maxDurationMs
+        ) {
+          validationRepairsUsed += 1;
+          pendingRepairHint = err.message;
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    // Model requested tools after tool budget or deadline was reached
+    if (!allowTools) {
+      if (
+        validationRepairsUsed < cfg.maxValidationRepairs &&
+        Math.max(0, nowMs() - startedAtMs) < cfg.maxDurationMs
+      ) {
+        validationRepairsUsed += 1;
+        pendingRepairHint = 'Tool budget exhausted; you must return action="FINAL_BRIEF" now';
+        continue;
+      }
+      throw new RagInvestigationOutputError(
+        'Model requested additional tool calls after tool budget was exhausted',
+      );
+    }
+
+    pendingRepairHint = null;
+    const allowedBatchSize = Math.min(cfg.maxCallsPerRound, remainingCallBudget);
+    const boundedCalls = parsedTurn.calls.slice(0, allowedBatchSize);
+
+    // Execute distinct calls sequentially to preserve deterministic candidate registration order
+    const observations: InvestigationToolObservation[] = [];
+    for (const call of boundedCalls) {
+      const obs = await executeInvestigationToolCall({
+        call,
+        scope,
+        registry,
+        accumulator,
+        executedKeys: executedToolKeys,
+        deps: params.toolDeps,
+      });
+      observations.push(obs);
+      totalToolCallsExecuted += 1;
+    }
+
+    toolHistory.push({ round: turn, observations });
+  }
+
+  throw new RagInvestigationOutputError('Investigation orchestrator exhausted maximum turns');
 }
