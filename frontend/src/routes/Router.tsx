@@ -1,15 +1,15 @@
-import { createBrowserRouter, redirect } from "react-router";
-import Chat from "../pages/dashboard/ChatPage";
-import RootError from "../pages/public/RootErrorPage";
-import NotFound from "../pages/public/NotFoundPage";
-import { redirectIfAuthed, requireAdmin, requireAuth } from "../auth/guard";
 import type { ComponentType } from "react";
-import HomePage from "../pages/public/HomePage";
-import SupportPage from "../pages/public/SupportPage";
-import LoginPage from "../pages/public/LoginPage";
+import { createBrowserRouter, redirect } from "react-router";
+import { redirectIfAuthed, requireAdmin, requireAuth } from "../auth/guard";
+import PublicLayout from "../layouts/PublicLayout";
 import UserLayout from "../layouts/UserLayout";
+import HomePage from "../pages/public/HomePage";
+import LoginPage from "../pages/public/LoginPage";
+import NotFoundPage from "../pages/public/NotFoundPage";
+import RootErrorPage from "../pages/public/RootErrorPage";
+import SupportPage from "../pages/public/SupportPage";
 
-// Map a default-exported page to lazy()
+// Map a default-exported page to React Router's lazy()
 export const lazyPage = (load: () => Promise<{ default: ComponentType }>) => ({
   lazy: () =>
     load().then((m) => ({
@@ -19,20 +19,20 @@ export const lazyPage = (load: () => Promise<{ default: ComponentType }>) => ({
 
 export const router = createBrowserRouter([
   {
-    ErrorBoundary: RootError,
+    ErrorBoundary: RootErrorPage,
     children: [
       {
-        path: "/",
-        Component: HomePage,
-      },
-      {
-        path: "/support",
-        Component: SupportPage,
-      },
-      {
-        path: "/chat",
-        Component: Chat,
-        loader: requireAuth,
+        Component: PublicLayout,
+        children: [
+          {
+            path: "/",
+            Component: HomePage,
+          },
+          {
+            path: "/support",
+            Component: SupportPage,
+          },
+        ],
       },
       {
         path: "/login",
@@ -51,8 +51,14 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "team",
+            ...lazyPage(() => import("../pages/dashboard/TeamWorkspacePage")),
+          },
+          {
             path: "incidents",
-            ...lazyPage(() => import("../pages/dashboard/incidents/IncidentsPage")),
+            ...lazyPage(
+              () => import("../pages/dashboard/incidents/IncidentsPage"),
+            ),
           },
           {
             path: "incidents/:incidentId",
@@ -66,7 +72,25 @@ export const router = createBrowserRouter([
               },
               {
                 path: "postmortem",
-                ...lazyPage(() => import("../pages/dashboard/incidents/PostmortemPage")),
+                ...lazyPage(
+                  () => import("../pages/dashboard/incidents/PostmortemPage"),
+                ),
+              },
+              {
+                path: "investigations",
+                ...lazyPage(
+                  () =>
+                    import(
+                      "../pages/dashboard/investigations/InvestigationPage"
+                    ),
+                ),
+              },
+              {
+                path: "investigations/:investigationId/evidences",
+                ...lazyPage(
+                  () =>
+                    import("../pages/dashboard/investigations/EvidencePage"),
+                ),
               },
             ],
           },
@@ -80,12 +104,18 @@ export const router = createBrowserRouter([
               {
                 index: true,
                 ...lazyPage(
-                  () => import("../pages/dashboard/investigations/InvestigationPage"),
+                  () =>
+                    import(
+                      "../pages/dashboard/investigations/InvestigationPage"
+                    ),
                 ),
               },
               {
                 path: ":id/evidences",
-                ...lazyPage(() => import("../pages/dashboard/investigations/EvidencePage")),
+                ...lazyPage(
+                  () =>
+                    import("../pages/dashboard/investigations/EvidencePage"),
+                ),
               },
             ],
           },
@@ -93,16 +123,17 @@ export const router = createBrowserRouter([
       },
       {
         path: "/system",
-        loader: requireAdmin, // guards every child
+        Component: UserLayout,
+        loader: requireAdmin,
         children: [
-          { index: true, loader: () => redirect("/system/users") },
-          {
-            path: "users",
-            ...lazyPage(() => import("../pages/system/UsersPage")),
-          },
+          { index: true, loader: () => redirect("/system/teams") },
           {
             path: "teams",
             ...lazyPage(() => import("../pages/system/TeamsPage")),
+          },
+          {
+            path: "users",
+            ...lazyPage(() => import("../pages/system/UsersPage")),
           },
           {
             path: "services",
@@ -122,8 +153,7 @@ export const router = createBrowserRouter([
           },
         ],
       },
-
-      { path: "*", Component: NotFound },
+      { path: "*", Component: NotFoundPage },
     ],
   },
 ]);

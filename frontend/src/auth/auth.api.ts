@@ -73,7 +73,7 @@ export function useLogout() {
     mutationFn: () => api.post("/auth/logout"),
     onSettled: () => {
       // Runs whether server call succeeds or fails
-      authTokenStore.clear();
+      authTokenStore.clear(true);
       qc.clear(); // Wipe all cached data for security
       router.navigate("/login", { replace: true });
     },
@@ -87,7 +87,7 @@ export function useLogoutAll() {
     mutationFn: () => api.post("/auth/logout-all"),
     onSettled: () => {
       // Runs whether server call succeeds or fails
-      authTokenStore.clear();
+      authTokenStore.clear(true);
       qc.clear(); // Wipe all cached data for security
       router.navigate("/login", { replace: true });
     },
