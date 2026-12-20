@@ -67,3 +67,18 @@ export {
   type RagEvidenceSourceType,
   type RegisteredRagCandidate,
 } from './investigation/investigation.rag-candidates.js';
+export {
+  evaluateRagCase,
+  ndcgAtK,
+  recallAtK,
+  reciprocalRank,
+  summarizeRagEvaluation,
+  type RagEvalCase,
+  type RagEvalCaseMetrics,
+  type RagEvalObserved,
+  type RagEvalSummary,
+} from './evaluation/rag-eval.metrics.js';
+export {
+  runRagRetrievalEvaluation,
+  type RagEvalHarnessDeps,
+} from './evaluation/rag-eval.harness.js';
