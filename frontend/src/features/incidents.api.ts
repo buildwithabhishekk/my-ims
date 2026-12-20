@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type {
+  AlertDetailResponse,
   CommentResponse,
   Incident,
   IncidentComment,
@@ -15,13 +16,15 @@ import type {
   TimelinePage,
   UpdateIncident,
 } from "./incidents.types";
-import { incidentsDefaultGcTime, incidentsDefaultRefetchInterval, incidentsDefaultStaleTime } from "../config/constants";
+import {
+  incidentsDefaultGcTime,
+  incidentsDefaultRefetchInterval,
+  incidentsDefaultStaleTime,
+} from "../config/constants";
 import { api } from "../lib/api";
 
 export type IncidentFeedFilters = Omit<ListIncidentsQuery, "cursor">;
 export type UpdateIncidentHook = Omit<UpdateIncident, "comment">;
-
-
 
 export const incidentKeys = {
   all: ["incidents"] as const,
@@ -30,8 +33,11 @@ export const incidentKeys = {
     [...incidentKeys.feeds(), filters] as const,
   details: () => [...incidentKeys.all, "details"] as const,
   detail: (id: string) => [...incidentKeys.details(), id] as const,
+  timelineAll: (id: string) => [...incidentKeys.detail(id), "timeline"] as const,
   timeline: (id: string, limit: number, offset: number) =>
-    [...incidentKeys.detail(id), "timeline", { limit, offset }] as const,
+    [...incidentKeys.timelineAll(id), { limit, offset }] as const,
+  alertDetail: (incidentId: string, alertId: string) =>
+    [...incidentKeys.detail(incidentId), "alerts", alertId] as const,
 };
 
 function toCsv(value?: string | string[]): string | undefined {
@@ -50,7 +56,10 @@ function serializedFilters(filters: IncidentFeedFilters) {
   };
 }
 
-export function useIncidentsFeed(filters: IncidentFeedFilters = {}) {
+export function useIncidentsFeed(
+  filters: IncidentFeedFilters = {},
+  enabled = true,
+) {
   return useInfiniteQuery({
     queryKey: incidentKeys.feed(filters),
     queryFn: async ({ pageParam, signal }): Promise<IncidentFeedPage> => {
@@ -68,8 +77,9 @@ export function useIncidentsFeed(filters: IncidentFeedFilters = {}) {
     placeholderData: keepPreviousData,
     staleTime: incidentsDefaultStaleTime,
     gcTime: incidentsDefaultGcTime,
-    refetchInterval: incidentsDefaultRefetchInterval,
+    refetchInterval: enabled ? incidentsDefaultRefetchInterval : false,
     maxPages: 5,
+    enabled,
   });
 }
 
@@ -83,15 +93,15 @@ export function useIncidentDetail(incidentId: string | undefined) {
       );
       return res.data.data;
     },
-    enabled: Boolean(incidentId), // query doesn't fire /incidents/undefined before the route param is ready.
-    refetchInterval: incidentsDefaultRefetchInterval
+    enabled: Boolean(incidentId),
+    refetchInterval: incidentsDefaultRefetchInterval,
   });
 }
 
 export function useIncidentTimeline(
   incidentId: string | undefined,
-  limit: number = 20,
-  offset: number = 0,
+  limit = 20,
+  offset = 0,
 ) {
   return useQuery({
     queryKey: incidentKeys.timeline(incidentId ?? "", limit, offset),
@@ -111,6 +121,24 @@ export function useIncidentTimeline(
   });
 }
 
+/** I12: Fetch one alert including verbatim originalPayload. */
+export function useAlertDetail(
+  incidentId: string | undefined,
+  alertId: string | undefined,
+) {
+  return useQuery({
+    queryKey: incidentKeys.alertDetail(incidentId ?? "", alertId ?? ""),
+    queryFn: async ({ signal }) => {
+      const res = await api.get<{ data: AlertDetailResponse }>(
+        `/incidents/${incidentId}/alerts/${alertId}`,
+        { signal },
+      );
+      return res.data.data;
+    },
+    enabled: Boolean(incidentId && alertId),
+  });
+}
+
 export function useUpdateIncident(incidentId: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -123,11 +151,13 @@ export function useUpdateIncident(incidentId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: incidentKeys.detail(incidentId) });
+      qc.invalidateQueries({ queryKey: incidentKeys.timelineAll(incidentId) });
       qc.invalidateQueries({ queryKey: incidentKeys.feeds() });
     },
     onError: (err) => {
       if (err.status === 409) {
         qc.invalidateQueries({ queryKey: incidentKeys.detail(incidentId) });
+        qc.invalidateQueries({ queryKey: incidentKeys.timelineAll(incidentId) });
       }
     },
   });
@@ -145,6 +175,7 @@ export function useAddIncidentComment(incidentId: string) {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: incidentKeys.detail(incidentId) });
+      qc.invalidateQueries({ queryKey: incidentKeys.timelineAll(incidentId) });
     },
   });
 }

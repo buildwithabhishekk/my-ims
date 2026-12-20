@@ -30,10 +30,6 @@ export type SlaStatus = {
   resolution: SlaClock;
 };
 
-//------------------------------------------------------------------------------------------------------------
-// 1. Get Incidents list
-
-// Input to api
 export const ORDER_BY_VALUES = [
   "createdAt",
   "severity",
@@ -56,7 +52,6 @@ export interface ListIncidentsQuery {
   sort?: SortOrder;
 }
 
-// Output from API
 export interface IncidentListItem {
   id: string;
   title: string;
@@ -76,10 +71,6 @@ export interface IncidentFeedPage {
   };
 }
 
-//------------------------------------------------------------------------------------------------------------
-// 2. Incident Detail fetch
-
-// 1, TItem: Shape of incident returned by backend
 export interface Incident {
   id: string;
   title: string;
@@ -102,8 +93,6 @@ export interface Incident {
   sla: SlaStatus;
 }
 
-// 2. Shape returned by backend of all incidents items
-
 export type AlertSummary = {
   id: string;
   name: string | null;
@@ -115,6 +104,17 @@ export type AlertSummary = {
   endedAt: string | null;
   sourceUrl: string | null;
   alertSource: { id: string; name: string };
+};
+
+/** I12: Full alert detail including verbatim originalPayload. */
+export type AlertDetailResponse = AlertSummary & {
+  sourceEventId: string | null;
+  sourceFingerprint: string | null;
+  summary: string | null;
+  description: string | null;
+  labels: string[];
+  additionalDetails: string | null;
+  originalPayload: unknown;
 };
 
 export type AiTriageStatus = "PENDING" | "COMPLETED" | "UNAVAILABLE";
@@ -151,7 +151,7 @@ export type CommentResponse = {
   createdAt: string;
 };
 
-/** The 22 audit event types the timeline exposes; the 8 administrative ones are never returned. */
+/** All 23 incident timeline event types; administrative audit events are never returned. */
 export const INCIDENT_EVENT_TYPES = [
   "ALERT_RECEIVED",
   "ALERT_DUPLICATE",
@@ -190,12 +190,11 @@ export type TimelineItem = {
 
 export type TimelinePage = {
   data: TimelineItem[];
-
   pagination: {
     limit: number;
     offset: number;
     hasMore: boolean;
-  }
+  };
 };
 
 export type IncidentUpdateStatus =

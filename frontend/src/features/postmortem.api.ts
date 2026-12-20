@@ -1,82 +1,105 @@
-import type { Severity, UserSummary } from "./incidents.types";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "../lib/api";
+import { incidentKeys } from "./incidents.api";
+import type {
+  CreateManualPostmortemDto,
+  PostmortemContentUpdate,
+  PostmortemResponse,
+} from "./postmortem.types";
 
-export type PostmortemGenerationStatus = 'GENERATING' | 'DRAFT' | 'FAILED';
-export type PostmortemReviewStatus = 'PENDING' | 'REJECTED' | 'REVIEWED';
-export type PostmortemFailureReason = 'AI_UNAVAILABLE' | 'OUTPUT_INVALID' | 'INSUFFICIENT_CONTEXT';
+export * from "./postmortem.types";
 
-/** Every text field of a postmortem, by API name (`contributingFactors` is the column `factors`). */
-export const POSTMORTEM_TEXT_FIELDS = [
-    'summary',
-    'impact',
-    'detection',
-    'timeline',
-    'rootCause',
-    'contributingFactors',
-    'resolution',
-    'correctiveActions',
-    'preventiveActions',
-] as const;
-
-/** The editable content of a postmortem (P2): the text fields, `unknowns` and `riskLevel`. */
-export const POSTMORTEM_CONTENT_FIELDS = [
-    ...POSTMORTEM_TEXT_FIELDS,
-    'unknowns',
-    'riskLevel',
-] as const;
-
-export type PostmortemTextField = (typeof POSTMORTEM_TEXT_FIELDS)[number];
-
-/** The content fields a P2 request may carry; absent keys stay untouched. */
-export type PostmortemContentUpdate = Partial<
-    Record<PostmortemTextField, string> & { unknowns: string | null; riskLevel: Severity }
->;
-
-/** The postmortem row as read under `FOR UPDATE`. */
-export type LockedPostmortem = {
-    id: string;
-    generationStatus: PostmortemGenerationStatus;
-    reviewStatus: PostmortemReviewStatus;
+export const postmortemKeys = {
+  detail: (incidentId: string) => ["postmortem", incidentId] as const,
 };
 
-/** `PostmortemResponse`. `prompt` and `inputData` are never part of it. */
-export type PostmortemResponse = {
-    id: string;
-    incidentId: string;
-    generationStatus: PostmortemGenerationStatus;
-    reviewStatus: PostmortemReviewStatus;
-    aiGenerated: boolean;
-    summary: string | null;
-    impact: string | null;
-    detection: string | null;
-    timeline: string | null;
-    rootCause: string | null;
-    contributingFactors: string | null;
-    resolution: string | null;
-    correctiveActions: string | null;
-    preventiveActions: string | null;
-    unknowns: string | null;
-    mttrMinutes: number | null;
-    riskLevel: Severity | null;
-    provenance: { model: string | null; modelVersion: string | null; generatedAt: string | null };
-    review: { reviewedBy: UserSummary; reviewedAt: string } | null;
-    failureReason: PostmortemFailureReason | null;
-};
+/** P1: Read postmortem; auto-polls every 5s while generationStatus === GENERATING. */
+export function usePostmortem(incidentId: string | undefined) {
+  return useQuery({
+    queryKey: postmortemKeys.detail(incidentId ?? ""),
+    queryFn: async ({ signal }) => {
+      const res = await api.get<{ data: PostmortemResponse }>(
+        `/incidents/${incidentId}/postmortem`,
+        { signal },
+      );
+      return res.data.data;
+    },
+    enabled: Boolean(incidentId),
+    refetchInterval: (query) =>
+      query.state.data?.generationStatus === "GENERATING" ? 5_000 : false,
+  });
+}
 
+/** P2: Edit one or more content fields on a DRAFT/PENDING postmortem. */
+export function useEditPostmortem(incidentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: PostmortemContentUpdate) => {
+      const res = await api.patch<{ data: PostmortemResponse }>(
+        `/incidents/${incidentId}/postmortem`,
+        payload,
+      );
+      return res.data.data;
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData(postmortemKeys.detail(incidentId), updated);
+    },
+  });
+}
 
-export type PostmortemRiskLevel = 'P0' | 'P1' | 'P2' | 'P3';
+/** P3: Approve DRAFT/PENDING postmortem (chain members only) — atomically closes incident. */
+export function useApprovePostmortem(incidentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const res = await api.patch<{ data: PostmortemResponse }>(
+        `/incidents/${incidentId}/postmortem`,
+        { reviewStatus: "REVIEWED" },
+      );
+      return res.data.data;
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData(postmortemKeys.detail(incidentId), updated);
+      qc.invalidateQueries({ queryKey: incidentKeys.detail(incidentId) });
+      qc.invalidateQueries({ queryKey: incidentKeys.timelineAll(incidentId) });
+      qc.invalidateQueries({ queryKey: incidentKeys.feeds() });
+    },
+  });
+}
 
-export interface UpdatePostmortem {
-    summary?: string;
-    impact?: string;
-    detection?: string;
-    timeline?: string;
-    rootCause?: string;
-    contributingFactors?: string;
-    resolution?: string;
-    correctiveActions?: string;
-    preventiveActions?: string;
-    unknowns?: string | null;
-    riskLevel?: PostmortemRiskLevel;
-    reviewStatus?: 'REVIEWED';
-    generationStatus?: 'GENERATING';
+/** P4: Retry AI postmortem generation when generationStatus === FAILED. */
+export function useRetryPostmortem(incidentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const res = await api.patch<{ data: PostmortemResponse }>(
+        `/incidents/${incidentId}/postmortem`,
+        { generationStatus: "GENERATING" },
+      );
+      return res.data.data;
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData(postmortemKeys.detail(incidentId), updated);
+    },
+  });
+}
+
+/** P5: Manually create postmortem after AI failure (chain members only) — atomically closes incident. */
+export function useCreateManualPostmortem(incidentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: CreateManualPostmortemDto) => {
+      const res = await api.post<{ data: PostmortemResponse }>(
+        `/incidents/${incidentId}/postmortem`,
+        payload,
+      );
+      return res.data.data;
+    },
+    onSuccess: (created) => {
+      qc.setQueryData(postmortemKeys.detail(incidentId), created);
+      qc.invalidateQueries({ queryKey: incidentKeys.detail(incidentId) });
+      qc.invalidateQueries({ queryKey: incidentKeys.timelineAll(incidentId) });
+      qc.invalidateQueries({ queryKey: incidentKeys.feeds() });
+    },
+  });
 }
