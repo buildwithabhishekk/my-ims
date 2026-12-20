@@ -1,5 +1,6 @@
 import {
   getAiConfig,
+  getInvestigationRagConfig,
   getInvestigationRetentionConfig,
   getJobsConfig,
   getNotificationsConfig,
@@ -40,6 +41,7 @@ export function startWorkers(): JobsRuntime {
   const sla = getSlaConfig();
   const ai = getAiConfig();
   const retention = getInvestigationRetentionConfig();
+  const investigationRag = getInvestigationRagConfig();
 
   registerProcessor(
     QUEUES.NOTIFICATIONS,
@@ -76,7 +78,18 @@ export function startWorkers(): JobsRuntime {
   // SLICE-12: advisory investigation briefs.
   registerProcessor(
     QUEUES.INVESTIGATION,
-    createInvestigationProcessor({ provider: aiProvider, maxAttempts: jobs.executionAttempts }),
+    createInvestigationProcessor({
+      provider: aiProvider,
+      maxAttempts: jobs.executionAttempts,
+      ragEnabled: investigationRag.ragEnabled,
+      ragConfig: {
+        prefetchEnabled: investigationRag.prefetchEnabled,
+        includeSharedKnowledge: investigationRag.includeSharedKnowledge,
+        maxToolRounds: investigationRag.maxToolRounds,
+        maxTotalToolCalls: investigationRag.maxTotalToolCalls,
+        maxDurationMs: investigationRag.maxDurationMs,
+      },
+    }),
   );
 
   registerProcessor(

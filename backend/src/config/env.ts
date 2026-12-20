@@ -365,3 +365,110 @@ export function getInvestigationRetentionConfig(): InvestigationRetentionConfig 
   }
   return cachedRetention;
 }
+
+
+// Feature flags and cost/latency guardrails governing Phase 3–5 RAG investigations.
+export interface InvestigationRagConfig {
+  ragEnabled: boolean;
+  costGateEnabled: boolean;
+  prefetchEnabled: boolean;
+  includeSharedKnowledge: boolean;
+  maxToolRounds: number;
+  maxTotalToolCalls: number;
+  maxDurationMs: number;
+  cooldownMs: number;
+  maxRunsPerIncident24h: number;
+  dailyBudgetUsd: number;
+}
+
+/**
+ * Parses a strict boolean env flag (`"true"` / `"false"`), falling back when unset.
+ * - Throws explicitly on typos like `"yes"` or `"1"` so feature flags never silently misbehave.
+ * - Side effects: None.
+ */
+function parseEnvBoolean(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  defaultValue: boolean,
+): boolean {
+  const raw = env[key]?.trim().toLowerCase();
+  if (raw === undefined || raw === '') return defaultValue;
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  throw new Error(`Invalid boolean for ${key}: expected "true" or "false"`);
+}
+
+/**
+ * Parses a bounded numeric env var (integer or float) with safe production defaults.
+ * - Side effects: None.
+ */
+function parseEnvNumber(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  defaultValue: number,
+  bounds: { min: number; max: number; integer?: boolean },
+): number {
+  const raw = env[key]?.trim();
+  if (raw === undefined || raw === '') return defaultValue;
+  const parsed = Number(raw);
+  if (
+    !Number.isFinite(parsed) ||
+    parsed < bounds.min ||
+    parsed > bounds.max ||
+    (bounds.integer && !Number.isInteger(parsed))
+  ) {
+    throw new Error(`Invalid number for ${key}: must be in [${bounds.min}, ${bounds.max}]`);
+  }
+  return parsed;
+}
+
+/**
+ * Parses Phase 3–5 RAG investigation feature flags, orchestrator bounds, and Cost Gate limits.
+ * - Defaults `ragEnabled` and `costGateEnabled` to `false` so existing SLICE-12 deployments and
+ *   integration tests experience zero behavioral drift until explicitly activated.
+ * - Side effects: None.
+ */
+export function parseInvestigationRagConfig(
+  env: NodeJS.ProcessEnv = process.env,
+): InvestigationRagConfig {
+  return {
+    ragEnabled: parseEnvBoolean(env, 'INVESTIGATION_RAG_ENABLED', false),
+    costGateEnabled: parseEnvBoolean(env, 'INVESTIGATION_COST_GATE_ENABLED', false),
+    prefetchEnabled: parseEnvBoolean(env, 'INVESTIGATION_RAG_PREFETCH_ENABLED', true),
+    includeSharedKnowledge: parseEnvBoolean(env, 'INVESTIGATION_RAG_INCLUDE_SHARED', true),
+    maxToolRounds: parseEnvNumber(env, 'INVESTIGATION_RAG_MAX_TOOL_ROUNDS', 3, {
+      min: 0,
+      max: 5,
+      integer: true,
+    }),
+    maxTotalToolCalls: parseEnvNumber(env, 'INVESTIGATION_RAG_MAX_TOOL_CALLS', 5, {
+      min: 0,
+      max: 12,
+      integer: true,
+    }),
+    maxDurationMs: parseEnvNumber(env, 'INVESTIGATION_RAG_MAX_DURATION_MS', 45_000, {
+      min: 5_000,
+      max: 180_000,
+      integer: true,
+    }),
+    cooldownMs: parseEnvNumber(env, 'INVESTIGATION_COST_GATE_COOLDOWN_MS', 5 * 60 * 1000, {
+      min: 0,
+      max: 24 * 60 * 60 * 1000,
+      integer: true,
+    }),
+    maxRunsPerIncident24h: parseEnvNumber(env, 'INVESTIGATION_COST_GATE_MAX_RUNS_24H', 5, {
+      min: 1,
+      max: 50,
+      integer: true,
+    }),
+    dailyBudgetUsd: parseEnvNumber(env, 'INVESTIGATION_COST_GATE_DAILY_BUDGET_USD', 5.0, {
+      min: 0.01,
+      max: 1000,
+    }),
+  };
+}
+
+/** Reads validated RAG investigation & Cost Gate config from `process.env`. */
+export function getInvestigationRagConfig(): InvestigationRagConfig {
+  return parseInvestigationRagConfig(process.env);
+}
