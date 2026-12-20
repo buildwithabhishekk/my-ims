@@ -1,52 +1,35 @@
 import { useLogout } from "../../auth/auth.api";
+import { ModalShell } from "../../components/ui/Primitives";
 
-
-const LogoutModal = ({onClose} : {onClose: () => void}) => {
+const LogoutModal = ({ onClose }: { onClose: () => void }) => {
   const logout = useLogout();
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
+    <ModalShell
+      title="Log out of this device"
+      subtitle="Revokes your current refresh session and clears local cache (A3)."
+      maxWidth="max-w-sm"
+      onClose={onClose}
     >
-      <div
-        className="w-full max-w-md space-y-4 rounded-lg bg-white p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Logout from this device</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="flex flex-col items-center">
-          <h3> Confirm logout</h3>
-          <div className="flex justify-center items-center">
-            <button
-              type="button"
-              onClick={() => logout.mutate()}
-              disabled={logout.isPending}
-              className="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-            >
-              Yes
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded border px-3 py-1.5 text-sm hover:bg-gray-50"
-            >
-              No
-            </button>
-          </div>
-        </div>
+      <div className="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg border border-gray-300 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => logout.mutate()}
+          disabled={logout.isPending}
+          className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 dark:bg-emerald-500 dark:text-gray-950 dark:hover:bg-emerald-400"
+        >
+          {logout.isPending ? "Signing out…" : "Log out"}
+        </button>
       </div>
-    </div>
+    </ModalShell>
   );
-}
+};
 
 export default LogoutModal;

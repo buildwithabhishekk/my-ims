@@ -1,52 +1,35 @@
 import { useLogoutAll } from "../../auth/auth.api";
-
+import { ModalShell } from "../../components/ui/Primitives";
 
 const LogoutAllModal = ({ onClose }: { onClose: () => void }) => {
   const logoutAll = useLogoutAll();
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={onClose}
+    <ModalShell
+      title="Log out of all devices"
+      subtitle="Revokes every active refresh session for your account (A4)."
+      maxWidth="max-w-sm"
+      onClose={onClose}
     >
-      <div
-        className="w-full max-w-md space-y-4 rounded-lg bg-white p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Logout from all devices</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="flex flex-col items-center">
-          <h3> Confirm logout</h3>
-          <div className="flex justify-center items-center">
-            <button
-              type="button"
-              onClick={() => logoutAll.mutate()}
-              disabled={logoutAll.isPending}
-              className="rounded bg-blue-600 x-4 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-            >
-              Yes
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded border px-3 py-1.5 text-sm hover:bg-gray-50"
-            >
-              No
-            </button>
-          </div>
-        </div>
+      <div className="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg border border-gray-300 px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={() => logoutAll.mutate()}
+          disabled={logoutAll.isPending}
+          className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50 dark:bg-amber-500 dark:text-gray-950 dark:hover:bg-amber-400"
+        >
+          {logoutAll.isPending ? "Revoking…" : "Revoke All Sessions"}
+        </button>
       </div>
-    </div>
+    </ModalShell>
   );
 };
 
-export default LogoutAllModal
+export default LogoutAllModal;
