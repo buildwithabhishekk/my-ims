@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Express } from 'express';
 import { getPrisma } from '../../src/infra/db/prisma.js';
-import { bearer, createService, createTeam, createUser, login } from './identity.js';
+import { createService, createTeam, createUser, loginBearerCached } from './identity.js';
 
 type Severity = 'P0' | 'P1' | 'P2' | 'P3';
 type Status = 'OPEN' | 'ACKNOWLEDGED' | 'MITIGATING' | 'RESOLVED' | 'CLOSED';
@@ -81,23 +81,65 @@ export async function createIncidentWith(opts: {
 
 /** Two teams, their users (all roles for A, an engineer for B), a service each, all logged in. */
 export async function incidentWorld(app: Express) {
-  const teamA = await createTeam();
-  const teamB = await createTeam();
-  const adminA = await createUser({ role: 'ADMIN', teamId: teamA.id, name: 'Ada Admin' });
-  const leadA = await createUser({ role: 'TEAM_LEAD', teamId: teamA.id, name: 'Lena Lead' });
-  const engA = await createUser({ role: 'ENGINEER', teamId: teamA.id, name: 'Eli Engineer' });
-  const adminB = await createUser({ role: 'ADMIN', teamId: teamB.id, name: 'Bea Admin' });
-  const engB = await createUser({ role: 'ENGINEER', teamId: teamB.id, name: 'Ben Engineer' });
-  const noTeamAdmin = await createUser({ role: 'ADMIN', teamId: null });
+  const teamA = await createTeam('iw-team-a', 'ACTIVE', '01950000-0000-7000-8000-000000000101');
+  const teamB = await createTeam('iw-team-b', 'ACTIVE', '01950000-0000-7000-8000-000000000102');
+  const adminA = await createUser({
+    id: '01950000-0000-7000-8000-000000000111',
+    email: 'iw-admin-a@example.com',
+    role: 'ADMIN',
+    teamId: teamA.id,
+    name: 'Ada Admin',
+  });
+  const leadA = await createUser({
+    id: '01950000-0000-7000-8000-000000000112',
+    email: 'iw-lead-a@example.com',
+    role: 'TEAM_LEAD',
+    teamId: teamA.id,
+    name: 'Lena Lead',
+  });
+  const engA = await createUser({
+    id: '01950000-0000-7000-8000-000000000113',
+    email: 'iw-eng-a@example.com',
+    role: 'ENGINEER',
+    teamId: teamA.id,
+    name: 'Eli Engineer',
+  });
+  const adminB = await createUser({
+    id: '01950000-0000-7000-8000-000000000114',
+    email: 'iw-admin-b@example.com',
+    role: 'ADMIN',
+    teamId: teamB.id,
+    name: 'Bea Admin',
+  });
+  const engB = await createUser({
+    id: '01950000-0000-7000-8000-000000000115',
+    email: 'iw-eng-b@example.com',
+    role: 'ENGINEER',
+    teamId: teamB.id,
+    name: 'Ben Engineer',
+  });
+  const noTeamAdmin = await createUser({
+    id: '01950000-0000-7000-8000-000000000116',
+    email: 'iw-noteam-admin@example.com',
+    role: 'ADMIN',
+    teamId: null,
+  });
   const serviceA = await createService(teamA.id, adminA.id);
   const serviceA2 = await createService(teamA.id, adminA.id);
   const serviceB = await createService(teamB.id, adminB.id);
 
-  const tokenOf = async (user: { email: string }) => bearer((await login(app, user.email)).token);
+  const [adminAToken, leadAToken, engAToken, engBToken, noTeamToken] = await Promise.all([
+    loginBearerCached(app, adminA),
+    loginBearerCached(app, leadA),
+    loginBearerCached(app, engA),
+    loginBearerCached(app, engB),
+    loginBearerCached(app, noTeamAdmin),
+  ]);
   return {
     teamA,
     teamB,
     adminA,
+    adminB,
     leadA,
     engA,
     engB,
@@ -106,11 +148,11 @@ export async function incidentWorld(app: Express) {
     serviceA2,
     serviceB,
     auth: {
-      adminA: await tokenOf(adminA),
-      leadA: await tokenOf(leadA),
-      engA: await tokenOf(engA),
-      engB: await tokenOf(engB),
-      noTeam: await tokenOf(noTeamAdmin),
+      adminA: adminAToken,
+      leadA: leadAToken,
+      engA: engAToken,
+      engB: engBToken,
+      noTeam: noTeamToken,
     },
   };
 }

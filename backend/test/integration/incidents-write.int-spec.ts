@@ -418,7 +418,7 @@ describe('I11 GET /incidents/:incidentId/timeline', () => {
 
   it('only shows the events of the requested incident', async () => {
     const { w, incident } = await fixture();
-    const other = await createIncidentWith({ teamId: w.teamA.id, serviceId: w.serviceA.id });
+    const other = await createIncidentWith({ teamId: w.teamA.id, serviceId: w.serviceA2.id });
     await seedEvents(incident.id, 2);
     await seedEvents(other.id, 3);
     expect((await timeline(w.auth.engA, incident.id)).body.data).toHaveLength(2);

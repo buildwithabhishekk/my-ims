@@ -200,7 +200,7 @@ describe('I12 GET /incidents/:incidentId/alerts/:alertId', () => {
 
     it('404 ALERT_NOT_FOUND when the alert belongs to another incident, even of the same team', async () => {
       const { w, alert } = await setup();
-      const other = await createIncidentWith({ teamId: w.teamA.id, serviceId: w.serviceA.id });
+      const other = await createIncidentWith({ teamId: w.teamA.id, serviceId: w.serviceA2.id });
       const res = await request(app).get(url(other.id, alert.id)).set(w.auth.engA);
       expect(res.status).toBe(404);
       expect(res.body.error.code).toBe('ALERT_NOT_FOUND');
@@ -215,7 +215,7 @@ describe('I12 GET /incidents/:incidentId/alerts/:alertId', () => {
         serviceId: w.serviceB.id,
         alertSourceId: source.id,
       });
-      const mine = await createIncidentWith({ teamId: w.teamA.id, serviceId: w.serviceA.id });
+      const mine = await createIncidentWith({ teamId: w.teamA.id, serviceId: w.serviceA2.id });
 
       const wrongIncident = await request(app).get(url(mine.id, theirAlert.id)).set(w.auth.engA);
       expect(wrongIncident.status).toBe(404);

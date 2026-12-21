@@ -7,7 +7,7 @@ import { getPrisma } from '../../src/infra/db/prisma.js';
 import { getRedis } from '../../src/infra/redis/redis.js';
 import * as notifications from '../../src/modules/notifications/enqueue-notification.js';
 import { buildTestApp } from '../helpers/app.js';
-import { bearer, createUser, login, resetState } from '../helpers/identity.js';
+import { createService, createUser, loginBearerCached, resetState } from '../helpers/identity.js';
 import { createAlertSource, createIncidentWith, incidentWorld } from '../helpers/incidents.js';
 import { testDatabaseUrl } from '../helpers/test-env.js';
 
@@ -34,8 +34,20 @@ const patch = (token: Headers, id: string, body: unknown) =>
 async function lifecycleWorld() {
   const w = await incidentWorld(app);
   const db = getPrisma();
-  const engA2 = await createUser({ role: 'ENGINEER', teamId: w.teamA.id, name: 'Erin Engineer' });
-  const adminA2 = await createUser({ role: 'ADMIN', teamId: w.teamA.id, name: 'Abe Admin' });
+  const engA2 = await createUser({
+    id: '01950000-0000-7000-8000-000000000211',
+    email: 'lc-eng-a2@example.com',
+    role: 'ENGINEER',
+    teamId: w.teamA.id,
+    name: 'Erin Engineer',
+  });
+  const adminA2 = await createUser({
+    id: '01950000-0000-7000-8000-000000000212',
+    email: 'lc-admin-a2@example.com',
+    role: 'ADMIN',
+    teamId: w.teamA.id,
+    name: 'Abe Admin',
+  });
   const inactive = await createUser({
     role: 'ENGINEER',
     teamId: w.teamA.id,
@@ -64,7 +76,10 @@ async function lifecycleWorld() {
       P3ResolutionSlaMinutes: 240,
     },
   });
-  const tokenOf = async (user: { email: string }) => bearer((await login(app, user.email)).token);
+  const [engA2Token, adminA2Token] = await Promise.all([
+    loginBearerCached(app, engA2),
+    loginBearerCached(app, adminA2),
+  ]);
   return {
     ...w,
     engA2,
@@ -73,8 +88,8 @@ async function lifecycleWorld() {
     service,
     auth: {
       ...w.auth,
-      engA2: await tokenOf(engA2),
-      adminA2: await tokenOf(adminA2),
+      engA2: engA2Token,
+      adminA2: adminA2Token,
     },
   };
 }
@@ -85,11 +100,16 @@ type Status = 'OPEN' | 'ACKNOWLEDGED' | 'MITIGATING' | 'RESOLVED' | 'CLOSED';
 function incidentIn(
   w: World,
   status: Status,
-  extra: { assignee?: string | null; severity?: 'P0' | 'P1' | 'P2' | 'P3'; ackBy?: string } = {},
+  extra: {
+    assignee?: string | null;
+    severity?: 'P0' | 'P1' | 'P2' | 'P3';
+    ackBy?: string;
+    serviceId?: string;
+  } = {},
 ) {
   return createIncidentWith({
     teamId: w.teamA.id,
-    serviceId: w.service.id,
+    serviceId: extra.serviceId ?? w.service.id,
     status,
     severity: extra.severity ?? 'P2',
     currentAssigneeId: extra.assignee ?? null,
@@ -234,7 +254,8 @@ describe('I3 acknowledge', () => {
   it('keeps an existing assignee: only ACKNOWLEDGED, autoAssigned false; any role may acknowledge', async () => {
     const w = await lifecycleWorld();
     for (const token of [w.auth.engA, w.auth.leadA, w.auth.adminA2]) {
-      const incident = await incidentIn(w, 'OPEN', { assignee: w.engA2.id });
+      const service = await createService(w.teamA.id, w.adminA.id);
+      const incident = await incidentIn(w, 'OPEN', { assignee: w.engA2.id, serviceId: service.id });
       const res = await patch(token, incident.id, { status: 'ACKNOWLEDGED' });
       expect(res.status).toBe(200);
       expect(res.body.data.currentAssignee.id).toBe(w.engA2.id);
@@ -616,8 +637,13 @@ describe('I8 resolve', () => {
   it('an Engineer resolves only as the current assignee', async () => {
     const w = await lifecycleWorld();
     const mine = await incidentIn(w, 'MITIGATING', { assignee: w.engA.id });
-    const theirs = await incidentIn(w, 'MITIGATING', { assignee: w.engA2.id });
-    const nobody = await incidentIn(w, 'MITIGATING');
+    const theirs = await incidentIn(w, 'MITIGATING', {
+      assignee: w.engA2.id,
+      serviceId: (await createService(w.teamA.id, w.adminA.id)).id,
+    });
+    const nobody = await incidentIn(w, 'MITIGATING', {
+      serviceId: (await createService(w.teamA.id, w.adminA.id)).id,
+    });
     expect((await patch(w.auth.engA, mine.id, body)).status).toBe(200);
     for (const incident of [theirs, nobody]) {
       const res = await patch(w.auth.engA, incident.id, body);

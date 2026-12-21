@@ -12,7 +12,7 @@ import { POSTMORTEM_INSTRUCTIONS } from '../../src/modules/ai/postmortem.prompt.
 import { createPostmortemProcessor } from '../../src/modules/ai/postmortem.processor.js';
 import * as enqueueModule from '../../src/modules/notifications/enqueue-notification.js';
 import { buildTestApp } from '../helpers/app.js';
-import { bearer, createTeam, createUser, login, resetState } from '../helpers/identity.js';
+import { createTeam, createUser, loginBearerCached, resetState } from '../helpers/identity.js';
 import { FakeGateway, testJobsConfig } from '../helpers/jobs.js';
 
 // Everything the code under test logs is captured, to prove no prompt, incident text or model
@@ -110,17 +110,69 @@ const CONTENT = {
 };
 
 async function buildWorld() {
-  const teamA = await createTeam();
-  const teamB = await createTeam();
-  const level1 = await createUser({ role: 'TEAM_LEAD', teamId: teamA.id, name: 'Level One' });
-  const level2 = await createUser({ role: 'TEAM_LEAD', teamId: teamA.id, name: 'Level Two' });
-  const level3 = await createUser({ role: 'TEAM_LEAD', teamId: teamA.id, name: 'Level Three' });
-  const fallbackAdmin = await createUser({ role: 'ADMIN', teamId: teamA.id, name: 'Fallback' });
-  const engineer = await createUser({ role: 'ENGINEER', teamId: teamA.id, name: 'Eli Engineer' });
-  const otherLead = await createUser({ role: 'TEAM_LEAD', teamId: teamA.id, name: 'Not In Chain' });
-  const otherAdmin = await createUser({ role: 'ADMIN', teamId: teamA.id, name: 'Admin Not Chain' });
-  const outsider = await createUser({ role: 'ENGINEER', teamId: teamB.id });
-  const noTeam = await createUser({ role: 'ADMIN', teamId: null });
+  const teamA = await createTeam('pm-team-a', 'ACTIVE', '01950000-0000-7000-8000-000000000301');
+  const teamB = await createTeam('pm-team-b', 'ACTIVE', '01950000-0000-7000-8000-000000000302');
+  const level1 = await createUser({
+    id: '01950000-0000-7000-8000-000000000311',
+    email: 'pm-level1@example.com',
+    role: 'TEAM_LEAD',
+    teamId: teamA.id,
+    name: 'Level One',
+  });
+  const level2 = await createUser({
+    id: '01950000-0000-7000-8000-000000000312',
+    email: 'pm-level2@example.com',
+    role: 'TEAM_LEAD',
+    teamId: teamA.id,
+    name: 'Level Two',
+  });
+  const level3 = await createUser({
+    id: '01950000-0000-7000-8000-000000000313',
+    email: 'pm-level3@example.com',
+    role: 'TEAM_LEAD',
+    teamId: teamA.id,
+    name: 'Level Three',
+  });
+  const fallbackAdmin = await createUser({
+    id: '01950000-0000-7000-8000-000000000314',
+    email: 'pm-fallback@example.com',
+    role: 'ADMIN',
+    teamId: teamA.id,
+    name: 'Fallback',
+  });
+  const engineer = await createUser({
+    id: '01950000-0000-7000-8000-000000000315',
+    email: 'pm-engineer@example.com',
+    role: 'ENGINEER',
+    teamId: teamA.id,
+    name: 'Eli Engineer',
+  });
+  const otherLead = await createUser({
+    id: '01950000-0000-7000-8000-000000000316',
+    email: 'pm-other-lead@example.com',
+    role: 'TEAM_LEAD',
+    teamId: teamA.id,
+    name: 'Not In Chain',
+  });
+  const otherAdmin = await createUser({
+    id: '01950000-0000-7000-8000-000000000317',
+    email: 'pm-other-admin@example.com',
+    role: 'ADMIN',
+    teamId: teamA.id,
+    name: 'Admin Not Chain',
+  });
+  const outsider = await createUser({
+    id: '01950000-0000-7000-8000-000000000318',
+    email: 'pm-outsider@example.com',
+    role: 'ENGINEER',
+    teamId: teamB.id,
+  });
+  const noTeam = await createUser({
+    id: '01950000-0000-7000-8000-000000000319',
+    email: 'pm-noteam@example.com',
+    role: 'ADMIN',
+    teamId: null,
+  });
   const policy = await db().escalationPolicy.create({
     data: {
       level1Id: level1.id,
@@ -144,7 +196,27 @@ async function buildWorld() {
       P3ResolutionSlaMinutes: 240,
     },
   });
-  const tokenOf = async (user: { email: string }) => bearer((await login(app, user.email)).token);
+  const [
+    level1Token,
+    level2Token,
+    level3Token,
+    fallbackAdminToken,
+    engineerToken,
+    otherLeadToken,
+    otherAdminToken,
+    outsiderToken,
+    noTeamToken,
+  ] = await Promise.all([
+    loginBearerCached(app, level1),
+    loginBearerCached(app, level2),
+    loginBearerCached(app, level3),
+    loginBearerCached(app, fallbackAdmin),
+    loginBearerCached(app, engineer),
+    loginBearerCached(app, otherLead),
+    loginBearerCached(app, otherAdmin),
+    loginBearerCached(app, outsider),
+    loginBearerCached(app, noTeam),
+  ]);
   return {
     teamA,
     level1,
@@ -154,15 +226,15 @@ async function buildWorld() {
     engineer,
     service,
     auth: {
-      level1: await tokenOf(level1),
-      level2: await tokenOf(level2),
-      level3: await tokenOf(level3),
-      fallbackAdmin: await tokenOf(fallbackAdmin),
-      engineer: await tokenOf(engineer),
-      otherLead: await tokenOf(otherLead),
-      otherAdmin: await tokenOf(otherAdmin),
-      outsider: await tokenOf(outsider),
-      noTeam: await tokenOf(noTeam),
+      level1: level1Token,
+      level2: level2Token,
+      level3: level3Token,
+      fallbackAdmin: fallbackAdminToken,
+      engineer: engineerToken,
+      otherLead: otherLeadToken,
+      otherAdmin: otherAdminToken,
+      outsider: outsiderToken,
+      noTeam: noTeamToken,
     },
   };
 }

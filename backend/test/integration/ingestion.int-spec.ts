@@ -221,10 +221,13 @@ describe('W1 ingestion · incident creation', () => {
           },
         },
       });
+      const s1 = w.service;
+      const s2 = await createService(w.team.id, w.admin.id);
+      const s3 = await createService(w.team.id, w.admin.id);
       const res = await send(custom.id, [
-        alertFor(w.service.id, { sourceSeverity: 'SEV1' }),
-        alertFor(w.service.id, { sourceSeverity: 'sev2' }),
-        alertFor(w.service.id, { sourceSeverity: 'critical' }),
+        alertFor(s1.id, { sourceSeverity: 'SEV1' }),
+        alertFor(s2.id, { sourceSeverity: 'sev2' }),
+        alertFor(s3.id, { sourceSeverity: 'critical' }),
       ]);
       const severities = await Promise.all(
         resultsOf(res).map(
@@ -396,8 +399,9 @@ describe('W1 ingestion · deduplication', () => {
       alertFor(w.service.id, { sourceEventId: 'same' }),
       alertFor(w.service.id, { sourceEventId: undefined, sourceFingerprint: 'same' }),
     ]);
-    expect(resultsOf(res).map((r) => r.outcome)).toEqual(['INCIDENT_CREATED', 'INCIDENT_CREATED']);
-    expect(await db().incident.count()).toBe(2);
+    expect(resultsOf(res).map((r) => r.outcome)).toEqual(['INCIDENT_CREATED', 'ALERT_GROUPED']);
+    expect(await db().incident.count()).toBe(1);
+    expect(await db().alert.count()).toBe(2);
   });
 
   it('keeps identities separate per source', async () => {
@@ -406,8 +410,9 @@ describe('W1 ingestion · deduplication', () => {
     const element = alertFor(w.service.id, { sourceEventId: 'shared' });
     await send(w.source.id, [element]);
     const res = await send(other.id, [element]);
-    expect(resultsOf(res)[0]!.outcome).toBe('INCIDENT_CREATED');
-    expect(await db().incident.count()).toBe(2);
+    expect(resultsOf(res)[0]!.outcome).toBe('ALERT_GROUPED');
+    expect(await db().incident.count()).toBe(1);
+    expect(await db().alert.count()).toBe(2);
   });
 
   it('resolves two same-identity alerts of one batch in order: the first creates, the second is a duplicate', async () => {
@@ -697,7 +702,7 @@ describe('W1 ingestion · batches and rejections', () => {
       'REJECTED',
       'DUPLICATE',
       'REJECTED',
-      'INCIDENT_CREATED',
+      'ALERT_GROUPED',
     ]);
     expect(results.map((r) => r.error?.code ?? null)).toEqual([
       null,
@@ -707,8 +712,10 @@ describe('W1 ingestion · batches and rejections', () => {
       null,
     ]);
     expect(results[2]!.incidentId).toBe(results[0]!.incidentId);
+    expect(results[4]!.incidentId).toBe(results[0]!.incidentId);
     expect(results[1]).toMatchObject({ alertId: null, incidentId: null });
-    expect(await db().incident.count()).toBe(2);
+    expect(await db().incident.count()).toBe(1);
+    expect(await db().alert.count()).toBe(2);
   });
 
   it('answers 400 with the same body shape when every alert was rejected', async () => {
@@ -732,7 +739,8 @@ describe('W1 ingestion · batches and rejections', () => {
     const res = await send(w.source.id, items);
     expect(res.status).toBe(200);
     const results = resultsOf(res);
-    expect(results.slice(0, 15).every((r) => r.outcome === 'INCIDENT_CREATED')).toBe(true);
+    expect(results[0]!.outcome).toBe('INCIDENT_CREATED');
+    expect(results.slice(1, 15).every((r) => r.outcome === 'ALERT_GROUPED')).toBe(true);
     expect(results[15]).toEqual({
       index: 15,
       outcome: 'REJECTED',
@@ -740,7 +748,8 @@ describe('W1 ingestion · batches and rejections', () => {
       incidentId: null,
       error: { code: 'RATE_LIMITED', message: expect.any(String) },
     });
-    expect(await db().incident.count()).toBe(15);
+    expect(await db().incident.count()).toBe(1);
+    expect(await db().alert.count()).toBe(15);
   });
 
   type World = Awaited<ReturnType<typeof world>>;
@@ -858,7 +867,8 @@ describe('W1 ingestion · failures', () => {
     jest.restoreAllMocks();
     const retry = await send(w.source.id, items);
     expect(retry.status).toBe(200);
-    expect(resultsOf(retry).map((r) => r.outcome)).toEqual(['DUPLICATE', 'INCIDENT_CREATED']);
-    expect(await db().incident.count()).toBe(2);
+    expect(resultsOf(retry).map((r) => r.outcome)).toEqual(['DUPLICATE', 'ALERT_GROUPED']);
+    expect(await db().incident.count()).toBe(1);
+    expect(await db().alert.count()).toBe(2);
   });
 });

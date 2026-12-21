@@ -561,6 +561,7 @@ describe('failures (§4.3 steps 5 and 7)', () => {
   it('dead-letters a payload that does not match the investigation and an unknown investigation', async () => {
     const w = await world();
     const { id } = await requestInvestigation(w);
+    const otherService = await createService(w.team.id, w.fallbackAdmin.id);
     const other = await db().incident.create({
       data: {
         title: 't',
@@ -568,7 +569,7 @@ describe('failures (§4.3 steps 5 and 7)', () => {
         severity: 'P3',
         status: 'OPEN',
         teamId: w.team.id,
-        affectedServiceId: w.service.id,
+        affectedServiceId: otherService.id,
       },
     });
     const provider = new ScriptedProvider();

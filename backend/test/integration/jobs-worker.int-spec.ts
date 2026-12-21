@@ -250,11 +250,12 @@ describe('relay -> BullMQ -> worker (real Redis)', () => {
     return gateway;
   }
 
-  function startWorker(gateway: QueueGateway, processor: OutboxProcessor): Worker {
+  async function startWorker(gateway: QueueGateway, processor: OutboxProcessor): Promise<Worker> {
     const connection = createRedisConnection('bullmq');
     connections.push(connection);
     const worker = createJobWorker(QUEUE, processor, { config, gateway }, connection);
     openWorkers.push(worker);
+    await worker.waitUntilReady();
     return worker;
   }
 
@@ -267,7 +268,7 @@ describe('relay -> BullMQ -> worker (real Redis)', () => {
   it('delivers an outbox event end to end and marks it SUCCESS', async () => {
     const gateway = realGateway();
     const calls: string[] = [];
-    startWorker(gateway, async ({ outboxEventId }) => void calls.push(outboxEventId));
+    await startWorker(gateway, async ({ outboxEventId }) => void calls.push(outboxEventId));
 
     const { id } = await insertOutbox();
     await runRelayCycle(config, gateway);
@@ -278,7 +279,7 @@ describe('relay -> BullMQ -> worker (real Redis)', () => {
   it('retries with exponential backoff for 5 attempts in total, then dead-letters and announces it', async () => {
     const gateway = realGateway();
     const attempts: number[] = [];
-    startWorker(gateway, async ({ attempt }) => {
+    await startWorker(gateway, async ({ attempt }) => {
       attempts.push(attempt);
       throw new RetryableJobError('NETWORK', 'temporary network failure');
     });
@@ -317,7 +318,7 @@ describe('relay -> BullMQ -> worker (real Redis)', () => {
   it('does not retry a non-retryable failure', async () => {
     const gateway = realGateway();
     let calls = 0;
-    startWorker(gateway, async () => {
+    await startWorker(gateway, async () => {
       calls++;
       throw new NonRetryableJobError('BUSINESS_RULE_VIOLATION', 'cannot be done');
     });
@@ -332,7 +333,7 @@ describe('relay -> BullMQ -> worker (real Redis)', () => {
   it('honors a provider-supplied delay when rate limited', async () => {
     const gateway = realGateway();
     const times: number[] = [];
-    startWorker(gateway, async () => {
+    await startWorker(gateway, async () => {
       times.push(Date.now());
       if (times.length === 1) throw new RetryableJobError('RATE_LIMITED', 'slow down', 400);
     });
@@ -353,7 +354,7 @@ describe('relay -> BullMQ -> worker (real Redis)', () => {
     await runRelayCycle(config, gateway);
 
     const calls: string[] = [];
-    startWorker(gateway, async ({ outboxEventId }) => void calls.push(outboxEventId));
+    await startWorker(gateway, async ({ outboxEventId }) => void calls.push(outboxEventId));
     await waitFor(async () => (await row(id)).status === 'SUCCESS');
     await sleep(200);
     expect(calls).toEqual([id]); // BullMQ de-duplicated by jobId
@@ -368,9 +369,10 @@ describe('relay -> BullMQ -> worker (real Redis)', () => {
       .$executeRaw`UPDATE "OutboxEvent" SET "leaseExpiresAt" = now() - interval '1 minute' WHERE id = ${id}::uuid`;
 
     const calls: string[] = [];
-    startWorker(gateway, async ({ outboxEventId }) => void calls.push(outboxEventId));
+    const recoveredGateway = realGateway();
+    await startWorker(recoveredGateway, async ({ outboxEventId }) => void calls.push(outboxEventId));
     expect(await recoverStaleOutbox()).toBe(1);
-    await runRelayCycle(config, gateway);
+    await runRelayCycle(config, recoveredGateway);
     await waitFor(async () => (await row(id)).status === 'SUCCESS');
     expect(calls).toEqual([id]);
   });
@@ -393,7 +395,7 @@ describe('relay -> BullMQ -> worker (real Redis)', () => {
     await db().$executeRaw`UPDATE "OutboxEvent" SET "availableAt" = now() WHERE id = ${id}::uuid`;
     const calls: string[] = [];
     const healthy = realGateway();
-    startWorker(healthy, async ({ outboxEventId }) => void calls.push(outboxEventId));
+    await startWorker(healthy, async ({ outboxEventId }) => void calls.push(outboxEventId));
     await runRelayCycle(config, healthy);
     await waitFor(async () => (await row(id)).status === 'SUCCESS');
     expect(calls).toEqual([id]);

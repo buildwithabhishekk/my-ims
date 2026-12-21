@@ -29,7 +29,7 @@ export function testJobsEnv(): NodeJS.ProcessEnv {
     'NOTIFICATIONS',
     'POSTMORTEM',
     'INVESTIGATION',
-    'KNOWLEDGE_SYNC'
+    'KNOWLEDGE_SYNC',
   ]) {
     env[`JOBS_RATE_${queue}_MAX`] = '1000';
     env[`JOBS_RATE_${queue}_DURATION_MS`] = '1000';

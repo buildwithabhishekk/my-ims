@@ -363,16 +363,16 @@ describe('migrations', () => {
       const indexes = await client.query<{ indexname: string }>(
         `SELECT indexname FROM pg_indexes
          WHERE indexname IN (
-           'idx_kchunk_embedding_hnsw',
+           'idx_chunk_embedding_hnsw',
            'idx_kchunk_search_gin',
            'idx_incident_search_gin',
            'idx_investigation_gate_lookup'
          )`,
       );
       expect(indexes.rows.map((r) => r.indexname).sort()).toEqual([
+        'idx_chunk_embedding_hnsw',
         'idx_incident_search_gin',
         'idx_investigation_gate_lookup',
-        'idx_kchunk_embedding_hnsw',
         'idx_kchunk_search_gin',
       ]);
 

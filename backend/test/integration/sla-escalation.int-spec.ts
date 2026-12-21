@@ -22,7 +22,7 @@ import {
 import { enqueueNotification } from '../../src/modules/notifications/index.js';
 import type { DelayedJob, DelayedJobScheduler } from '../../src/infra/jobs/gateway.js';
 import { createIncidentWith } from '../helpers/incidents.js';
-import { createTeam, createUser, resetState } from '../helpers/identity.js';
+import { createService, createTeam, createUser, resetState } from '../helpers/identity.js';
 
 const db = () => getPrisma();
 const MIN = 60_000;
@@ -566,7 +566,8 @@ describe('PostgreSQL scanner (downtime recovery)', () => {
   it('one failing incident does not stop the scan; the next scan retries it until it succeeds', async () => {
     const w = await slaWorld();
     const bad = await w.incident();
-    const good = await w.incident({ createdAt: new Date(T0.getTime() + 1000) });
+    const secondService = await createService(w.team.id, w.admin.id);
+    const good = await w.incident({ serviceId: secondService.id, createdAt: new Date(T0.getTime() + 1000) });
     const real = evaluateModule.evaluateIncident;
     let failBad = true;
     jest.spyOn(evaluateModule, 'evaluateIncident').mockImplementation(async (id, deps) => {

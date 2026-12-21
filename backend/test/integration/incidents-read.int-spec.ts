@@ -3,7 +3,7 @@ import request from 'supertest';
 import { getPrisma } from '../../src/infra/db/prisma.js';
 import { getRedis } from '../../src/infra/redis/redis.js';
 import { buildTestApp } from '../helpers/app.js';
-import { resetState } from '../helpers/identity.js';
+import { createService, resetState } from '../helpers/identity.js';
 import {
   createAlert,
   createAlertSource,
@@ -84,7 +84,8 @@ describe('I1 GET /incidents', () => {
     const base = { teamId: w.teamA.id, serviceId: w.serviceA.id };
     const p0Open = await createIncidentWith({ ...base, severity: 'P0', status: 'OPEN' });
     const p1Ack = await createIncidentWith({
-      ...base,
+      teamId: w.teamA.id,
+      serviceId: (await createService(w.teamA.id, w.adminA.id)).id,
       severity: 'P1',
       status: 'ACKNOWLEDGED',
       currentAssigneeId: w.engA.id,
@@ -120,11 +121,10 @@ describe('I1 GET /incidents', () => {
 
   it('defaults to severity ascending with id as tie-breaker', async () => {
     const w = await incidentWorld(app);
-    const base = { teamId: w.teamA.id, serviceId: w.serviceA.id };
-    await createIncidentWith({ ...base, severity: 'P3' });
-    await createIncidentWith({ ...base, severity: 'P1' });
-    await createIncidentWith({ ...base, severity: 'P0' });
-    await createIncidentWith({ ...base, severity: 'P1' });
+    for (const severity of ['P3', 'P1', 'P0', 'P1'] as const) {
+      const service = await createService(w.teamA.id, w.adminA.id);
+      await createIncidentWith({ teamId: w.teamA.id, serviceId: service.id, severity });
+    }
     const rows = (await request(app).get('/api/v1/incidents').set(w.auth.engA)).body.data;
     expect(rows.map((r: { severity: string }) => r.severity)).toEqual(['P0', 'P1', 'P1', 'P3']);
     const p1 = rows.filter((r: { severity: string }) => r.severity === 'P1');
@@ -145,7 +145,7 @@ describe('I1 GET /incidents', () => {
       for (let i = 0; i < 9; i += 1) {
         await createIncidentWith({
           teamId: w.teamA.id,
-          serviceId: i % 2 === 0 ? w.serviceA.id : w.serviceA2.id,
+          serviceId: (await createService(w.teamA.id, w.adminA.id)).id,
           severity: severities[i % 4],
           status: statuses[i % 5],
           title: `title-${i % 3}`,
@@ -183,7 +183,8 @@ describe('I1 GET /incidents', () => {
   it('rejects undecodable, wrong-shape and re-ordered cursors with 422 INVALID_CURSOR', async () => {
     const w = await incidentWorld(app);
     for (let i = 0; i < 3; i += 1) {
-      await createIncidentWith({ teamId: w.teamA.id, serviceId: w.serviceA.id });
+      const service = await createService(w.teamA.id, w.adminA.id);
+      await createIncidentWith({ teamId: w.teamA.id, serviceId: service.id });
     }
     const first = await request(app).get('/api/v1/incidents').query({ limit: 1 }).set(w.auth.engA);
     const issued = first.body.pagination.nextCursor as string;
@@ -205,8 +206,10 @@ describe('I1 GET /incidents', () => {
   it('applies team scope again on a cursor taken from another team', async () => {
     const w = await incidentWorld(app);
     for (let i = 0; i < 3; i += 1) {
-      await createIncidentWith({ teamId: w.teamA.id, serviceId: w.serviceA.id });
-      await createIncidentWith({ teamId: w.teamB.id, serviceId: w.serviceB.id });
+      const serviceA = await createService(w.teamA.id, w.adminA.id);
+      const serviceB = await createService(w.teamB.id, w.adminB.id);
+      await createIncidentWith({ teamId: w.teamA.id, serviceId: serviceA.id });
+      await createIncidentWith({ teamId: w.teamB.id, serviceId: serviceB.id });
     }
     const first = await request(app).get('/api/v1/incidents').query({ limit: 1 }).set(w.auth.engA);
     const next = await request(app)
@@ -262,9 +265,14 @@ describe('I1 GET /incidents', () => {
     const base = { teamId: w.teamA.id, serviceId: w.serviceA.id, severity: 'P1' as const };
     // P1: response 10 min, resolution 60 min
     const breached = await createIncidentWith({ ...base, createdAt: minutesAgo(20) });
-    const warning = await createIncidentWith({ ...base, createdAt: minutesAgo(9) });
+    const warning = await createIncidentWith({
+      ...base,
+      serviceId: w.serviceA2.id,
+      createdAt: minutesAgo(9),
+    });
     const met = await createIncidentWith({
       ...base,
+      serviceId: (await createService(w.teamA.id, w.adminA.id)).id,
       status: 'ACKNOWLEDGED',
       createdAt: minutesAgo(20),
       acknowledgedAt: minutesAgo(15),

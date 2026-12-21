@@ -18,12 +18,19 @@ export async function resetState(): Promise<void> {
 
 type Role = 'ENGINEER' | 'TEAM_LEAD' | 'ADMIN';
 
-export async function createTeam(name = `team-${randomUUID().slice(0, 8)}`, status = 'ACTIVE') {
-  return getPrisma().team.create({ data: { name, status: status as 'ACTIVE' | 'DEACTIVATED' } });
+export async function createTeam(
+  name = `team-${randomUUID().slice(0, 8)}`,
+  status = 'ACTIVE',
+  id?: string,
+) {
+  return getPrisma().team.create({
+    data: { ...(id ? { id } : {}), name, status: status as 'ACTIVE' | 'DEACTIVATED' },
+  });
 }
 
 export async function createUser(
   overrides: {
+    id?: string;
     email?: string;
     name?: string;
     role?: Role;
@@ -35,6 +42,7 @@ export async function createUser(
   passwordHash ??= hashPassword(PASSWORD);
   return getPrisma().user.create({
     data: {
+      ...(overrides.id ? { id: overrides.id } : {}),
       name: overrides.name ?? 'Test User',
       email: overrides.email ?? `u-${randomUUID().slice(0, 8)}@example.com`,
       passwordHash: await passwordHash,
@@ -60,6 +68,28 @@ export async function login(app: Express, email: string, password = PASSWORD) {
 }
 
 export const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+const cachedBearers = new Map<string, { header: { Authorization: string }; mintedAtMs: number }>();
+const CACHED_BEARER_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Reuses a real JWT minted by `POST /api/v1/auth/login` for fixed test identities across
+ * tests within a suite, skipping repeated Argon2id verifications. Safe because IMS access
+ * tokens are stateless 15-minute JWTs. Tests of login/refresh/logout/revocation must use `login()`.
+ */
+export async function loginBearerCached(
+  app: Express,
+  user: { id: string; email: string; role: Role; teamId: string | null },
+): Promise<{ Authorization: string }> {
+  const key = `${user.id}|${user.email}|${user.role}|${user.teamId ?? ''}`;
+  const now = Date.now();
+  const hit = cachedBearers.get(key);
+  if (hit && now - hit.mintedAtMs < CACHED_BEARER_TTL_MS) return hit.header;
+  const { token } = await login(app, user.email);
+  const header = bearer(token);
+  cachedBearers.set(key, { header, mintedAtMs: now });
+  return header;
+}
 
 /** An Admin of a fresh team, already logged in. */
 export async function adminSession(app: Express, teamId: string | null = null) {

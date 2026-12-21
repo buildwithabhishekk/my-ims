@@ -105,7 +105,8 @@ describe('N1 request an investigation', () => {
     const key = 'key-reuse-0001';
     await post(w, key).expect(202);
 
-    const other = await createIncident(w.team.id, w.service.id, 'OPEN');
+    const otherService = await createService(w.team.id, w.admin.id);
+    const other = await createIncident(w.team.id, otherService.id, 'OPEN');
     const forOther = await post(w, key, other.id);
     expect([forOther.status, forOther.body.error.code]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
 
@@ -513,7 +514,8 @@ describe('N2 / N3 read', () => {
       brief: null,
     });
 
-    const sibling = await createIncident(w.team.id, w.service.id, 'OPEN');
+    const siblingService = await createService(w.team.id, w.admin.id);
+    const sibling = await createIncident(w.team.id, siblingService.id, 'OPEN');
     const wrong = await request(app)
       .get(`${URL(sibling.id)}/${row.id}`)
       .set(w.headers);
