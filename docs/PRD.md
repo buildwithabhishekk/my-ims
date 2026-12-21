@@ -928,9 +928,11 @@ Potential future extensions include:
 | RD-052 | Execution retries use 5 attempts with exponential backoff.                                                                          | Exhausted work becomes a dead-letter record that an operator re-drives manually; publication to the queue is retried until Redis recovers. |
 | RD-053 | A failed postmortem generation can be retried or replaced by a manual postmortem.                                                   | Approving or manually creating the postmortem closes the incident atomically; only escalation-chain members may do so. |
 | RD-054 | A service has exactly one escalation policy.                                                                                         | The policy is created with the service and contains level 1, level 2, level 3 and fallback Admin users; it is updated rather than replaced or deleted. |
-| RD-055 | Accepted firing alerts are grouped per team and affected service.                                                                    | A partial database constraint allows only one `OPEN`, `ACKNOWLEDGED`, or `MITIGATING` incident per team/service; resolving IMS incident clears active alert identities. |
+| RD-055 | Accepted firing alerts are grouped per team and affected service.                                                                    | A partial unique index (`idx_one_active_incident_per_service`) allows only one `OPEN`, `ACKNOWLEDGED`, or `MITIGATING` incident per team/service (`ALERT_GROUPED` outcome & audit event); resolving clears active alert identities. |
 | RD-056 | The full-stack React frontend mirrors the implemented API and role boundaries.                                                       | Incident feed/detail, lifecycle, timeline/SLA, postmortem, investigation, and admin routes are present; their browser-level end-to-end status varies by page. |
-| RD-057 | Knowledge/RAG persistence is implemented at the schema and pipeline-in-progress level.                                               | `KnowledgeDocument` and `KnowledgeChunk` support PostgreSQL full-text and 768-dimension vector embeddings; production knowledge synchronization and end-to-end retrieval remain subject to active implementation and verification. |
+| RD-057 | Knowledge/RAG ingestion, hybrid retrieval, and investigation Cost Gate are implemented end to end.                                   | `KnowledgeDocument` and `KnowledgeChunk` combine `pgvector` HNSW cosine search and `tsvector` GIN FTS via RRF, Redis `kb:ver` cache invalidation, and a multi-stage Cost Gate with telemetry tracking. |
+| RD-058 | Production email notifications use Resend with an optional `noop` mode for load testing.                                             | Worker-only delivery forwards `Idempotency-Key` headers and chunks >50 recipients automatically; `EMAIL_PROVIDER=noop` supports offline dry runs and load tests. |
+| RD-059 | Rate limiting uses standardized Redis Lua algorithms and Admin DLQ inspection/redrive is exposed via HTTP + CLI.                     | Webhook ingestion uses Token Bucket (`allowPartial`); auth and AI investigations use Sliding Window Log with escalating penalty ladders; Admins inspect and redrive `DEAD_LETTER` rows via `/api/v1/system/dead-letters/*` or `npm run redrive:outbox`. |
 
 ---
 
@@ -940,7 +942,6 @@ Potential future extensions include:
 | ------ | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | OQ-001 | What exact SLA durations should be configured for P0-P3 for each service?                                             | Determines response and resolution deadlines.                    |
 | OQ-003 | After a level is escalated successfully and the incident is still unacknowledged, what causes the next level to be attempted, given there is no delay between responders? | Determines worker scheduling behavior.                           |
-| OQ-013 | Which email provider does the production notification adapter use?                                                    | Determines the production email integration.                     |
 
 ---
 

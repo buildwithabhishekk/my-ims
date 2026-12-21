@@ -294,3 +294,17 @@
     );
 
 ```
+---
+
+## Schema Extensions & Operational Indexes
+
+The current Prisma schema (`backend/prisma/schema.prisma`) and SQL migrations include the following production invariants beyond the initial baseline above:
+
+- **One active incident per service (`idx_one_active_incident_per_service`):** Partial unique index on `"Incident" ("teamId", "affectedServiceId") WHERE "status" IN ('OPEN', 'ACKNOWLEDGED', 'MITIGATING')`. Subsequent firing alerts for a service with an active incident are grouped onto that incident (`ALERT_GROUPED` audit event).
+- **Non-unique Alert lookup indexes:** `"idx_alert_sourceId_sourceEventId"` and `"idx_alert_sourceId_fingerprint"` on `"Alert"` support source-resolved alert lookups across resolved incidents while active deduplication is enforced by `UNIQUE ("alertSourceId", "activeIdentityKey")`.
+- **Outbox lifecycle (`OutboxStatus`):** Dedicated enum (`PENDING`, `PROCESSING`, `SUCCESS`, `DEAD_LETTER`) with separate `publishAttemptCount`, `executionAttemptCount`, `publishedAt`, `leaseExpiresAt`, `errorClass`, and `lastError` columns, indexed by `idx_outbox_claim` and `idx_outbox_retention`.
+- **Notification delivery lifecycle (`NotificationDeliveryStatus`):** Dedicated enum (`REQUESTED`, `RUNNING`, `COMPLETED`, `FAILED`) plus a non-null `eventType` column.
+- **Knowledge RAG & Investigation telemetry (`pgvector`):**
+  - Installs the PostgreSQL `vector` extension (`pgvector/pgvector:pg16`).
+  - Adds `KnowledgeDocument` and `KnowledgeChunk` (`embedding vector(768)`, `searchVector tsvector`) tables with partial HNSW index `idx_chunk_embedding_hnsw` (`vector_cosine_ops`, `m = 16, ef_construction = 64`), GIN FTS indexes `idx_kchunk_search_gin` and `idx_incident_search_gin`, and automatic `tsvector` maintenance triggers (`trg_kchunk_search_vector`, `trg_incident_search_vector`).
+  - Extends `Investigation` with `signalHash`, `alertCountAtRun`, `parentInvestigationId`, `toolTrace`, `inputTokens`, `outputTokens`, `cachedTokens`, `estimatedCostUsd`, `latencyMs`, and composite Cost Gate index `idx_investigation_gate_lookup`.

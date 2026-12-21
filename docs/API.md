@@ -177,12 +177,12 @@ Webhook item-level codes (inside `results[].error.code`, never an HTTP status): 
 
 Violation of a limit returns `429 RATE_LIMITED` with `Retry-After`. Each next violation escalates the block through the ladder. Ladder memory and the duration of the final "block" are implementation-defined (N/A). A block ends automatically when its window passes.
 
-| Scope            | Limit             | Key                      | Ladder after violation               | Final stage                                   |
-| ---------------- | ----------------- | ------------------------ | ------------------------------------ | --------------------------------------------- |
-| A1 login         | 10 req/min        | IP + email               | 10 min → 20 min → 60 min → 4 h       | block IP                                      |
-| A2 refresh       | 10 req/min        | IP + email + `sessionId` | same as login                        | block IP                                      |
-| W1 webhook       | 15 **alerts**/min | source                   | 5 min → 20 min → 45 min → 2 h        | block source **and notify all active Admins** |
-| N1 investigation | 3 req/min         | user                     | 10 min → 20 min → 60 min → 4 h → 8 h | notify all active Admins                      |
+| Scope            | Algorithm          | Limit             | Key                      | Ladder after violation               | Final stage                                   |
+| ---------------- | ------------------ | ----------------- | ------------------------ | ------------------------------------ | --------------------------------------------- |
+| A1 login         | Sliding Window Log | 10 req/min        | IP + email               | 10 min → 20 min → 60 min → 4 h       | block IP (24 h)                               |
+| A2 refresh       | Sliding Window Log | 10 req/min        | IP + email + `sessionId` | same as login                        | block IP (24 h)                               |
+| W1 webhook       | Token Bucket       | 15 **alerts**/min | source                   | 5 min → 20 min → 45 min → 2 h        | block source **and notify all active Admins** |
+| N1 investigation | Sliding Window Log | 3 req/min         | user                     | 10 min → 20 min → 60 min → 4 h → 8 h | notify all active Admins                      |
 
 A successful login or refresh resets that key's counter. "Notify Admin" runs through the BullMQ notification worker; the content is user info + number of attempts + latest action; it is **not** written to any incident timeline.
 
@@ -232,9 +232,12 @@ Roles: **E** Engineer, **TL** Team Lead, **A** Admin. "Chain" = escalation-chain
 | N1         | `POST /incidents/:incidentId/investigations`                         | request AI brief                      | E, TL, A                  | 202 / 200         | async        |
 | N2         | `GET /incidents/:incidentId/investigations`                          | list briefs                           | E, TL, A                  | 200               | offset       |
 | N3         | `GET /incidents/:incidentId/investigations/:investigationId`         | one brief + evidence                  | E, TL, A                  | 200               | sync         |
+| SYS1       | `GET /system/dead-letters/incidents`                                 | list dead-lettered pipeline jobs      | A                         | 200               | sync         |
+| SYS2       | `GET /system/dead-letters/notifications`                             | list dead-lettered notification jobs  | A                         | 200               | sync         |
+| SYS3       | `POST /system/dead-letters/:outboxEventId/redrive`                   | requeue a `DEAD_LETTER` outbox event  | A                         | 200               | sync         |
 
 **Action IDs inside the two `PATCH` endpoints:** I3 acknowledge, I4 confirm severity, I5 change severity, I6 assign, I7 unassign, I8 resolve, I10 comment; P2 edit, P3 approve, P4 retry. **I9 (close) does not exist:** an incident becomes `CLOSED` only atomically with P3 or P5.
-There is no `PUT …/severity`, no `DELETE`, no manual incident creation, no alert-source CRUD, and no endpoint for notifications, SLA, outbox or AI evaluation.
+There is no `PUT …/severity`, no `DELETE`, no manual incident creation, no alert-source CRUD, and no public endpoint for notifications, SLA, or AI evaluation. Dead-letter outbox inspection and redrive are exposed exclusively to Admins under `/api/v1/system/dead-letters/*`.
 
 ---
 
@@ -643,13 +646,14 @@ Each alert needs a usable identity: `sourceEventId`, or `sourceFingerprint`, or 
 | Field                                       | Type                                                                    |
 | ------------------------------------------- | ----------------------------------------------------------------------- |
 | `results[].index`                           | int                                                                     |
-| `results[].outcome`                         | `INCIDENT_CREATED \| DUPLICATE \| SOURCE_RESOLVED_RECORDED \| REJECTED` |
+| `results[].outcome`                         | `INCIDENT_CREATED \| ALERT_GROUPED \| DUPLICATE \| SOURCE_RESOLVED_RECORDED \| REJECTED` |
 | `results[].alertId`, `results[].incidentId` | uuid \| null                                                            |
 | `results[].error`                           | `{ code, message } \| null` (only when `REJECTED`)                      |
 
 | Outcome                    | Meaning / persistence                                                                                                                                                                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `INCIDENT_CREATED`         | new Alert (with its active identity key) + new `OPEN` incident + audit `INCIDENT_CREATED`, `ALERT_RECEIVED` + outbox, in one transaction                                                                                                    |
+| `ALERT_GROUPED`            | new Alert (with its active identity key) attached to the service's existing active incident (`idx_one_active_incident_per_service`) + audit `ALERT_GROUPED`, `ALERT_RECEIVED` + AI triage outbox, in one transaction                         |
 | `DUPLICATE`                | audit `ALERT_DUPLICATE` on the existing incident; no second alert row, no second incident                                                                                                                                                   |
 | `SOURCE_RESOLVED_RECORDED` | delivery says the source alert is `RESOLVED`: source status and end time recorded on the most recent alert with that identity, audit `SOURCE_ALERT_RESOLVED` on its incident; **incident status and active key unchanged**; no new incident |
 | `REJECTED`                 | nothing stored for that alert; siblings unaffected. Codes `ALERT_INVALID` (also a `RESOLVED` delivery with no earlier alert for its identity), `UNKNOWN_SERVICE`, `IDENTITY_UNRESOLVABLE`, `SERVICE_DEACTIVATED`                            |

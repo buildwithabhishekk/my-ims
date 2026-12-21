@@ -20,6 +20,7 @@ flowchart LR
     Routes --> Incidents["Incidents"]
     Routes --> Alerts["Alerts"]
     Routes --> Investigations["AI investigations"]
+    Routes --> System["System DLQ (Admin)"]
     Webhook --> Alerts
     Alerts --> Incidents
     Alerts --> Notify["Notification producer"]
@@ -33,9 +34,11 @@ flowchart LR
   Alerts --> DB
   Incidents --> DB
   Investigations --> DB
+  System --> DB
   Notify --> DB
-  Webhook -. "rate limits and replay checks" .-> Redis[("Redis")]
-  Investigations -. "request rate limit" .-> Redis
+  Webhook -. "Token Bucket rate limit & replay" .-> Redis[("Redis")]
+  Identity -. "Sliding Window Log rate limit" .-> Redis
+  Investigations -. "Sliding Window Log rate limit" .-> Redis
 ```
 
 ### 2. Background work: outbox to workers
@@ -50,7 +53,8 @@ flowchart LR
     SLA["SLA evaluation<br/>and milestones"]
     Email["Notification delivery"]
     Postmortem["Postmortem generation"]
-    InvestigationWorker["AI investigation"]
+    InvestigationWorker["AI investigation (RAG)"]
+    KnowledgeSync["Knowledge-base sync"]
   end
 
   Queue --> Triage
@@ -58,16 +62,19 @@ flowchart LR
   Queue --> Email
   Queue --> Postmortem
   Queue --> InvestigationWorker
+  Queue --> KnowledgeSync
 
   Triage --> Gemini["Google Gemini API"]
   Postmortem --> Gemini
   InvestigationWorker --> Gemini
-  Email --> SendGrid["SendGrid Mail API"]
+  KnowledgeSync --> Gemini
+  Email --> Resend["Resend API (or noop)"]
   Triage --> Results["Persist job results in PostgreSQL"]
   SLA --> Results
   Email --> Results
   Postmortem --> Results
   InvestigationWorker --> Results
+  KnowledgeSync --> Results
 
   Scanner["SLA scanner<br/>worker process"] --> DB
   InvestigationRetention["Investigation retention loop<br/>deletes records older than 14 days"] --> DB
@@ -75,9 +82,10 @@ flowchart LR
 ```
 
 The same worker process runs the outbox relay, stale recovery, outbox retention, SLA scanner,
-investigation retention, and all five registered queue consumers. Investigation workers retrieve
-reviewed postmortem evidence from PostgreSQL before requesting a Gemini brief. External provider
-calls (Gemini and SendGrid) happen in workers, not during API requests.
+investigation retention, and all six registered queue consumers. Investigation workers retrieve
+evidence from PostgreSQL (`pgvector` HNSW + `tsvector` GIN hybrid RRF) and Redis (`kb:ver` cache)
+before requesting a Gemini brief. External provider calls (Gemini and Resend) happen exclusively in
+workers, never during HTTP API requests.
 
 ### 3. Operator CLI tasks
 
@@ -102,7 +110,7 @@ sequenceDiagram
   participant Relay as Outbox relay
   participant Redis as BullMQ / Redis
   participant Worker as Registered worker
-  participant Provider as Gemini or SendGrid
+  participant Provider as Gemini or Resend
 
   Source->>API: POST alert (signed raw bytes)
   API->>API: Verify source, signature, replay and rate limits
@@ -132,10 +140,11 @@ Consumers must be idempotent because delivery is at least once.
 | --- | --- | --- |
 | `ai-triage` | Alert ingestion outbox event | Gemini-backed advisory triage |
 | `sla-escalation` | Outbox event, SLA scanner, and delayed milestone scheduling | SLA evaluation and milestone processing |
-| `notifications` | Notification records and outbox events | SendGrid delivery |
+| `notifications` | Notification records and outbox events | Resend email delivery (`EMAIL_PROVIDER=resend` or `noop`) |
 | `postmortem` | Postmortem generation outbox event | Gemini-backed draft generation |
-| `investigation` | Event type and queue are declared | **No processor is registered in `src/workers/index.ts` yet.** Jobs published here currently have no consumer. |
-| `dead-letter` | Relay or worker failure after retry exhaustion | Announcement queue only; recovery is operator redrive of the PostgreSQL outbox row. |
+| `investigation` | Investigation request outbox event | Cost-gated RAG investigation brief generation |
+| `knowledge-sync` | Postmortem review and storage sync outbox events | Diff-based chunking, Gemini embeddings, `pgvector` upsert, Redis `kb:ver` invalidation |
+| `dead-letter` | Relay or worker failure after 5-attempt exponential backoff exhaustion | Announcement queue; recovery via Admin API (`POST /api/v1/system/dead-letters/:id/redrive`) or `npm run redrive:outbox`. |
 
 An incident's postmortem path is asynchronous: resolution creates the postmortem state and queues
 generation; the AI creates a draft for human review; approval closes the incident. AI output is
@@ -150,8 +159,10 @@ advisory and does not block alert persistence or the core incident lifecycle.
 | **Alerts** | Signed source webhooks, input validation, normalization, stable identity/deduplication and ingestion |
 | **Incidents** | Team-scoped incident lifecycle, assignment, severity, comments, timeline, audit and postmortem review |
 | **Notifications** | Notification contract, recipient resolution, durable notification records and provider delivery |
-| **AI** | Allow-listed triage/postmortem inputs, prompt/output validation, provider abstraction and persisted results |
-| **Shared infrastructure** | Prisma/PostgreSQL access, Redis connections, transactional outbox, audit append, health/readiness and request logging |
+| **AI** | Allow-listed triage, postmortem, and RAG investigation orchestration, Cost Gate, prompt/output validation, usage telemetry |
+| **Knowledge** | Document parsing, token-bounded chunking, diff embedding, PostgreSQL `pgvector` + GIN hybrid RRF retrieval, Redis `kb:ver` caching |
+| **System** | Admin-only dead-letter queue inspection and outbox redrive HTTP endpoints |
+| **Shared infrastructure** | Prisma/PostgreSQL access, Redis connections, shared Lua rate limiters (`Token Bucket` & `Sliding Window Log`), transactional outbox, audit append, health/readiness, structured logging |
 
 Modules are composed through their public `index.ts` exports. PostgreSQL stores domain records
 (including teams/users/sessions, services/policies, alert sources/alerts, incidents, comments,
@@ -163,14 +174,13 @@ notification and outbox records are committed atomically where applicable.
 
 | Dependency | Use |
 | --- | --- |
-| **PostgreSQL** | Durable relational system of record; accessed with Prisma 7 and the `pg` driver/adapter |
-| **Redis** | BullMQ queues, webhook rate limits and replay protection; accessed with `ioredis` |
-| **SendGrid** | Worker-only email delivery through the v3 Mail Send HTTPS API |
-| **Google Gemini** | Worker-only alert triage and postmortem generation through the `generateContent` HTTPS API |
+| **PostgreSQL + pgvector** | Durable relational system of record plus `vector(768)` HNSW and `tsvector` GIN search; accessed via Prisma 7 and `@prisma/adapter-pg` |
+| **Redis** | BullMQ queues, atomic Lua rate limiters (`Token Bucket` / `Sliding Window Log`), replay protection, and 2-layer RAG cache (`ioredis`) |
+| **Resend** | Worker-only email delivery through the Resend HTTPS API (`Idempotency-Key` header, 50-recipient chunking) with an optional `noop` mode for load testing |
+| **Google Gemini** | Worker-only alert triage, postmortem drafting, RAG investigation briefs, and 768-dim document/query embeddings |
 | **Docker / Node.js 22** | Reproducible runtime image; the same image starts `dist/main.js` (API) or `dist/worker.js` (worker) |
 
-The local Compose stack provides PostgreSQL 16 and Redis 7. The documented test setup uses Supabase
-PostgreSQL. AWS hosting is a future deployment target, not a runtime dependency depicted here.
+The local Compose stack provides `pgvector/pgvector:pg16` (port `5431`) and Redis 7 (`noeviction` + AOF, port `6379`).
 
 ---
 
@@ -183,9 +193,11 @@ PostgreSQL. AWS hosting is a future deployment target, not a runtime dependency 
 | **Alerts**        | AlertSource, Alert, normalization, identity, deduplication, ingestion                  |
 | **Incident**      | Incident lifecycle, severity, assignment, acknowledgement, resolution, comments, audit, postmortem review and closure |
 | **Notifications** | Notification producer contract, recipient resolution, records and delivery                                                      |
-| **AI**            | Triage, investigation, evidence, postmortem generation/provenance                      |
+| **AI**            | Triage, RAG investigation briefs, Cost Gate, evidence, postmortem generation/provenance |
+| **Knowledge**     | Knowledge documents, chunk diffing, embeddings, hybrid RRF search, cache versioning     |
+| **System**        | Admin-only dead-letter outbox inspection and redrive endpoints                          |
 
-Cross-cutting infrastructure (usable by every module, depends on no module): the outbox write contract and queue/relay (`src/infra/jobs`), the audit-append function (`src/infra/audit`), and the Prisma and Redis clients. Modules call each other only through a public `index.ts`; every module may call the Notifications producer contract.
+Cross-cutting infrastructure (usable by every module, depends on no module): the outbox write contract and queue/relay (`src/infra/jobs`), shared Redis Lua rate limiters (`src/infra/rate-limit`), the audit-append function (`src/infra/audit`), and the Prisma and Redis clients. Each module centralizes its tunable defaults in `<module>.constants.ts` and communicates with other modules strictly through public `index.ts` barrels (enforced by ESLint `boundaries/dependencies`).
 
 ---
 
@@ -200,7 +212,7 @@ Cross-cutting infrastructure (usable by every module, depends on no module): the
 | Reliability | Notifications, AI and SLA work run asynchronously. The transactional outbox is durable; workers retry with bounded attempts and dead-letter fallback. Assignment remains a synchronous lifecycle action. |
 | Security boundaries | Identity owns authentication; other modules authorize using verified request context. Alert webhooks authenticate the raw-body signature and apply replay/rate-limit gates. |
 | Data ownership | One PostgreSQL database; modules logically own their tables. |
-| External dependencies | SendGrid for email and Google Gemini for AI generation. |
+| External dependencies | Resend (or `noop`) for email and Google Gemini for AI generation and embeddings. |
 
 ---
 

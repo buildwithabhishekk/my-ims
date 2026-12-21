@@ -20,6 +20,7 @@ startWorkers()
   |      +--> postmortem generation
   |      +--> investigation briefs
   |      +--> SLA evaluation and delayed milestones
+  |      +--> knowledge-base sync
   |
   +--> Start job runtime
   |      +--> One worker for each registered queue
@@ -445,6 +446,16 @@ Milestone timing and order are defined in
 [`sla.calculator.ts`](../modules/incidents/sla-monitoring/sla.calculator.ts); the evaluator and
 transactional recording rules are in
 [`sla.evaluate.ts`](../modules/incidents/sla-monitoring/sla.evaluate.ts).
+
+## 6. Knowledge-base sync
+
+The `knowledge-sync` queue consumes `KNOWLEDGE_POSTMORTEM_UPSERT`, `KNOWLEDGE_STORAGE_UPSERT`, and
+`KNOWLEDGE_STORAGE_DELETE` via
+[`knowledge.processor.ts`](../modules/knowledge/knowledge.processor.ts). Permanent parser, size, or
+path errors throw `NonRetryableJobError` so `processOutboxJob` marks the outbox row `DEAD_LETTER`
+immediately; transient database or Gemini embedding errors retry with exponential backoff up to 5
+attempts. Successful upserts/deletes bump Redis `kb:ver` (seeding cold keys at `"1"` via `SET ... NX`
+before `INCR`) for O(1) retrieval cache invalidation.
 
 ## Background loops and shutdown
 
