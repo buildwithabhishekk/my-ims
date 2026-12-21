@@ -1,9 +1,12 @@
+import {
+  MINUTE_MS,
+  SLA_WARNING_DENOMINATOR,
+  SLA_WARNING_NUMERATOR,
+} from './incidents.constants.js';
 import type { Severity, SlaClock, SlaState, SlaStatus } from './incidents.types.js';
 
-const MINUTE_MS = 60_000;
-/** A clock is `WARNING` from 80 % of its threshold elapsed (4/5, kept in integers). */
-const WARNING_NUMERATOR = 4;
-const WARNING_DENOMINATOR = 5;
+const WARNING_NUMERATOR = SLA_WARNING_NUMERATOR;
+const WARNING_DENOMINATOR = SLA_WARNING_DENOMINATOR;
 
 export type SlaThresholds = Record<
   Severity,

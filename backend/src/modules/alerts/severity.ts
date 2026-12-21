@@ -1,6 +1,8 @@
-export type Severity = 'P0' | 'P1' | 'P2' | 'P3';
+import { ALERT_SEVERITIES, type AlertSeverity } from './alerts.constants.js';
 
-const SEVERITIES: readonly string[] = ['P0', 'P1', 'P2', 'P3'];
+export type Severity = AlertSeverity;
+
+const SEVERITIES: readonly string[] = ALERT_SEVERITIES;
 
 function isSeverity(value: unknown): value is Severity {
   return typeof value === 'string' && SEVERITIES.includes(value);

@@ -1,16 +1,10 @@
 import { getPrisma } from '../../../infra/db/prisma.js';
 import { QUEUES, type DelayedJobScheduler } from '../../../infra/jobs/index.js';
 import { upcomingMilestones } from './sla.calculator.js';
+import { MAX_SINGLE_DELAY_MS, SLA_MILESTONE_JOB } from '../incidents.constants.js';
 import { findRecordedMilestones, findSlaIncident } from './sla.repository.js';
 
-/** Name of the delayed job that evaluates an incident at a milestone's precise time. */
-export const SLA_MILESTONE_JOB = 'SLA_MILESTONE';
-
-/**
- * Longest single delay handed to the queue (the largest 32-bit signed integer, in milliseconds).
- * A milestone further away is scheduled for this long and re-scheduled when that job runs.
- */
-export const MAX_SINGLE_DELAY_MS = 2_147_483_647;
+export { MAX_SINGLE_DELAY_MS, SLA_MILESTONE_JOB };
 
 /**
  * Schedules a delayed job for every warning and breach of the incident that is not yet due or

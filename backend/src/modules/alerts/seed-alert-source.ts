@@ -3,18 +3,15 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { appendAuditEvent } from '../../infra/audit/append-audit-event.js';
 import { isUniqueViolation } from '../../infra/db/errors.js';
 import { getPrisma, lockRowForUpdate, runInTransaction } from '../../infra/db/prisma.js';
+import {
+  DEFAULT_SEVERITY_MAPPING,
+  GENERIC_SOURCE_TYPE,
+  type AlertSeverity,
+} from './alerts.constants.js';
 
-export const GENERIC_SOURCE_TYPE = 'GENERIC';
+export { DEFAULT_SEVERITY_MAPPING, GENERIC_SOURCE_TYPE };
 
-export type SeverityMapping = Record<string, 'P0' | 'P1' | 'P2' | 'P3'>;
-
-/** Read by SLICE-04; this slice only seeds it. */
-export const DEFAULT_SEVERITY_MAPPING: SeverityMapping = {
-  critical: 'P0',
-  high: 'P1',
-  warning: 'P2',
-  info: 'P3',
-};
+export type SeverityMapping = Record<string, AlertSeverity>;
 
 export type SeedAlertSourceInput = {
   /** The seeded identifier: it is how the seed recognises an existing source. */

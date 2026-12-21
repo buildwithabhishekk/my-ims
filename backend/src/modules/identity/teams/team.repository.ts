@@ -1,8 +1,9 @@
 import type { Db } from '../transaction.js';
 import type { ListTeamsQuery } from './team.schema.js';
 
-/** Statuses that make an incident "unresolved". */
-export const UNRESOLVED_INCIDENT_STATUSES = ['OPEN', 'ACKNOWLEDGED', 'MITIGATING'] as const;
+import { UNRESOLVED_INCIDENT_STATUSES } from '../identity.constants.js';
+
+export { UNRESOLVED_INCIDENT_STATUSES };
 
 export function createTeam(db: Db, name: string) {
   return db.team.create({ data: { name } });

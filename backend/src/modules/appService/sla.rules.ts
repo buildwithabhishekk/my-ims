@@ -1,15 +1,13 @@
-export const SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const;
-export type Severity = (typeof SEVERITIES)[number];
+import {
+  MAX_SLA_MINUTES,
+  SEVERITIES,
+  SLA_FIELDS,
+  type Severity,
+  type SlaField,
+} from './appService.constants.js';
 
-export type SlaField = `${Severity}ResponseSlaMinutes` | `${Severity}ResolutionSlaMinutes`;
+export { MAX_SLA_MINUTES, SEVERITIES, SLA_FIELDS, type Severity, type SlaField };
 export type SlaValues = Record<SlaField, number>;
-
-export const SLA_FIELDS: readonly SlaField[] = SEVERITIES.flatMap(
-  (severity) => [`${severity}ResponseSlaMinutes`, `${severity}ResolutionSlaMinutes`] as const,
-);
-
-/** PostgreSQL `integer` ceiling; larger values would fail at the database. */
-export const MAX_SLA_MINUTES = 2_147_483_647;
 
 /**
  * For each severity whose response and resolution values are both present, the resolution

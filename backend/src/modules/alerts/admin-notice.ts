@@ -1,7 +1,8 @@
 import { runInTransaction } from '../../infra/db/prisma.js';
 import { enqueueOutbox, OUTBOX_EVENT_TYPES } from '../../infra/jobs/index.js';
+import { ALERT_SOURCE_BLOCKED } from './alerts.constants.js';
 
-export const ALERT_SOURCE_BLOCKED = 'ALERT_SOURCE_BLOCKED';
+export { ALERT_SOURCE_BLOCKED };
 
 export type BlockedNotice = {
   alertSourceId: string;

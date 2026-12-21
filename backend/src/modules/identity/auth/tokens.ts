@@ -4,11 +4,16 @@ import { z } from 'zod';
 import { getConfig } from '../../../config/env.js';
 import { UnauthorizedError } from '../../../shared/errors/AppError.js';
 import type { AuthContext } from '../../../shared/types/auth-context.js';
+import {
+  DURATION_UNITS_IN_SECONDS,
+  MAX_REFRESH_SECRET_LENGTH,
+  REFRESH_COOKIE_NAME,
+  REFRESH_COOKIE_PATH,
+} from '../identity.constants.js';
 
-export const REFRESH_COOKIE_NAME = 'ims_refresh_cookie';
-export const REFRESH_COOKIE_PATH = '/api/v1/auth';
+export { REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH };
 
-const UNITS_IN_SECONDS = { s: 1, m: 60, h: 3600, d: 86400 } as const;
+const UNITS_IN_SECONDS = DURATION_UNITS_IN_SECONDS;
 
 /** Converts a configured duration such as `15m` or `7d` to seconds. */
 export function durationToSeconds(duration: string): number {
@@ -52,7 +57,7 @@ export function verifyAccessToken(token: string): AuthContext {
 export type ParsedRefreshToken = { sessionId: string; email: string; secret: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MAX_SECRET_LENGTH = 128;
+const MAX_SECRET_LENGTH = MAX_REFRESH_SECRET_LENGTH;
 
 export function generateRefreshSecret(): string {
   return randomBytes(32).toString('base64url');

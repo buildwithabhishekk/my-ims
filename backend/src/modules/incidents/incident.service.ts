@@ -105,11 +105,10 @@ export async function assertCanAccessIncident(
   assertIncidentAccess(auth, scope);
 }
 
-
 /**
  * Checks if an incident exists for a [teamId, serviceId] with status UNRESOLVED
  */
 
-export async function hasUnresolvedIncident(tx: Db, serviceId: string, teamId: string ) {
+export async function hasUnresolvedIncident(tx: Db, serviceId: string, teamId: string) {
   return await findUnresolvedIncident(getPrisma(), serviceId, teamId);
 }

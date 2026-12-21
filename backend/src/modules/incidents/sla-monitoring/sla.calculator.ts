@@ -11,9 +11,9 @@ import {
   type SlaClockName,
 } from './sla.milestones.js';
 
-const MINUTE_MS = 60_000;
-/** 80 % of a window of whole minutes is a whole number of milliseconds (4/5 of 60 000). */
-const WARNING_MS_PER_MINUTE = 48_000;
+import { MINUTE_MS, SLA_WARNING_MS_PER_MINUTE } from '../incidents.constants.js';
+
+const WARNING_MS_PER_MINUTE = SLA_WARNING_MS_PER_MINUTE;
 
 export type SlaSnapshot = {
   status: IncidentStatus;

@@ -3,8 +3,9 @@ import type { SlaValues } from '../sla.rules.js';
 import type { Db } from '../transaction.js';
 import type { ListServicesQuery } from './service.schema.js';
 
-/** Statuses that make an incident "unresolved". */
-export const UNRESOLVED_INCIDENT_STATUSES = ['OPEN', 'ACKNOWLEDGED', 'MITIGATING'] as const;
+import { UNRESOLVED_INCIDENT_STATUSES } from '../appService.constants.js';
+
+export { UNRESOLVED_INCIDENT_STATUSES };
 
 export type NewService = SlaValues & {
   name: string;

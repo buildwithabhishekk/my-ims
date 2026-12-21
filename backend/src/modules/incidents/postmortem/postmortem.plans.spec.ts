@@ -7,7 +7,12 @@ describe('planClosure', () => {
   it('closes the incident for the caller', () => {
     expect(plan.changes).toEqual({ status: 'CLOSED', closedById: 'user-1', closedTimestamp: now });
     expect(plan.outbox).toEqual([
-      { eventType: 'KNOWLEDGE_POSTMORTEM_UPSERT', aggregateType: 'POSTMORTEM', aggregateId: 'pm-1', payload: { postmortemId: 'pm-1' } }
+      {
+        eventType: 'KNOWLEDGE_POSTMORTEM_UPSERT',
+        aggregateType: 'POSTMORTEM',
+        aggregateId: 'pm-1',
+        payload: { postmortemId: 'pm-1' },
+      },
     ]);
   });
 

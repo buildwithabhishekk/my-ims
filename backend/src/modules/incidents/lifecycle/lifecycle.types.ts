@@ -42,7 +42,8 @@ export type AuditStep = {
 };
 
 export type OutboxStep = {
-  eventType: 'SLA_EVALUATION_REQUESTED' | 'POSTMORTEM_GENERATION_REQUESTED' | 'KNOWLEDGE_POSTMORTEM_UPSERT';
+  eventType:
+    'SLA_EVALUATION_REQUESTED' | 'POSTMORTEM_GENERATION_REQUESTED' | 'KNOWLEDGE_POSTMORTEM_UPSERT';
   aggregateType: string;
   aggregateId: string;
   payload: Record<string, unknown>;

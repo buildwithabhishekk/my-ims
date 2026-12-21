@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import { POSTMORTEM_TEXT_MAX } from '../incidents.constants.js';
 
-/** Bound of every postmortem text field (SLICE-11 §4.4, §4.5). */
-export const POSTMORTEM_TEXT_MAX = 20_000;
+export { POSTMORTEM_TEXT_MAX };
 
 /** Trimmed, non-empty, bounded; `trim()` runs first so a blank string is empty and rejected. */
 const text = z.string().trim().min(1).max(POSTMORTEM_TEXT_MAX);

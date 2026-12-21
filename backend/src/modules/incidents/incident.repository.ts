@@ -211,15 +211,19 @@ export async function findListRows(db: Db, ids: string[]): Promise<IncidentListR
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-export async function findUnresolvedIncident(db: Db, affectedServiceId: string, teamId: string): Promise<{ id: string } | null> {
+export async function findUnresolvedIncident(
+  db: Db,
+  affectedServiceId: string,
+  teamId: string,
+): Promise<{ id: string } | null> {
   return await db.incident.findFirst({
     where: {
       teamId,
       affectedServiceId,
       status: {
-        in: ["OPEN", "MITIGATING", "ACKNOWLEDGED"]
+        in: ['OPEN', 'MITIGATING', 'ACKNOWLEDGED'],
       },
     },
     select: { id: true },
-  })
+  });
 }

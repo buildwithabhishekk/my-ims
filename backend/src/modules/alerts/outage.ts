@@ -1,8 +1,6 @@
 import { isDatabaseUnavailable } from '../../infra/db/errors.js';
 import { ServiceUnavailableError } from '../../shared/errors/AppError.js';
-
-/** Seconds a client is told to wait after a database outage (same as the incident endpoints). */
-const OUTAGE_RETRY_AFTER_SECONDS = 5;
+import { OUTAGE_RETRY_AFTER_SECONDS } from './alerts.constants.js';
 
 /** A database outage is `503 DEPENDENCY_UNAVAILABLE`; every other error is returned unchanged. */
 export function mapDatabaseOutage(error: unknown): unknown {

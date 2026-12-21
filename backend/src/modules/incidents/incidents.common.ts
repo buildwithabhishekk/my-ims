@@ -9,16 +9,23 @@ import {
 } from '../../shared/errors/AppError.js';
 import type { AuthContext } from '../../shared/types/auth-context.js';
 import { assertSameTeam } from '../identity/index.js';
+import {
+  INCIDENT_PAGE_LIMIT_DEFAULT,
+  INCIDENT_PAGE_LIMIT_MAX,
+  OUTAGE_RETRY_AFTER_SECONDS,
+} from './incidents.constants.js';
 
 export type Db = TransactionClient;
 
 export const uuidSchema = z.uuid();
 export const sortSchema = z.enum(['asc', 'desc']);
-export const limitSchema = z.coerce.number().int().min(1).max(50).default(10);
+export const limitSchema = z.coerce
+  .number()
+  .int()
+  .min(1)
+  .max(INCIDENT_PAGE_LIMIT_MAX)
+  .default(INCIDENT_PAGE_LIMIT_DEFAULT);
 export const offsetSchema = z.coerce.number().int().min(0).default(0);
-
-/** Seconds a client is told to wait after a database outage (same as `/ready`). */
-const OUTAGE_RETRY_AFTER_SECONDS = 5;
 
 export function incidentNotFound(): NotFoundError {
   return new NotFoundError('Incident not found', 'INCIDENT_NOT_FOUND', [{ resource: 'incident' }]);

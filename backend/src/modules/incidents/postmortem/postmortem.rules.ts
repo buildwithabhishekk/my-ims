@@ -1,4 +1,5 @@
 import { ConflictError, ForbiddenError, NotFoundError } from '../../../shared/errors/AppError.js';
+import { MS_PER_MINUTE } from '../incidents.constants.js';
 import type { IncidentStatus } from '../incidents.types.js';
 import type { LockedPostmortem, PostmortemGenerationStatus } from './postmortem.types.js';
 
@@ -69,8 +70,6 @@ export function assertManuallyCreatable(
     throw invalidAction();
   }
 }
-
-const MS_PER_MINUTE = 60_000;
 
 /** `mttrMinutes = ceil((resolvedAt − createdAt) in minutes)`. */
 export function computeMttrMinutes(createdAt: Date, resolvedAt: Date): number {

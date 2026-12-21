@@ -1,7 +1,11 @@
 import type { UserRole } from '../../shared/types/auth-context.js';
+import {
+  POLICY_LEVELS,
+  POLICY_REQUIRED_ROLE,
+  type PolicyLevel,
+} from './appService.constants.js';
 
-export const POLICY_LEVELS = ['level1', 'level2', 'level3', 'fallbackAdmin'] as const;
-export type PolicyLevel = (typeof POLICY_LEVELS)[number];
+export { POLICY_LEVELS, type PolicyLevel };
 
 export type PolicyUsers = Partial<Record<PolicyLevel, string>>;
 
@@ -11,12 +15,7 @@ export type PolicyUserFacts = {
   teamId: string | null;
 };
 
-const REQUIRED_ROLE: Record<PolicyLevel, UserRole> = {
-  level1: 'ENGINEER',
-  level2: 'ENGINEER',
-  level3: 'TEAM_LEAD',
-  fallbackAdmin: 'ADMIN',
-};
+const REQUIRED_ROLE = POLICY_REQUIRED_ROLE;
 
 /**
  * Checks the selected policy users against the service's team: `level1`/`level2` must be active

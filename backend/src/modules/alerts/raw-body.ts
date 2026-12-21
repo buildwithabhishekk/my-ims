@@ -1,9 +1,8 @@
 import type { Request, RequestHandler, Response, NextFunction } from 'express';
 import { PayloadTooLargeError } from '../../shared/errors/AppError.js';
-import { WEBHOOK } from './webhook.config.js';
+import { RAW_BODY_KEY, WEBHOOK } from './alerts.constants.js';
 
-/** `res.locals` key under which the request's raw bytes are stored. */
-export const RAW_BODY_KEY = 'rawBody';
+export { RAW_BODY_KEY };
 
 function rejectOversize(req: Request, res: Response, next: NextFunction): void {
   // Stop buffering: whatever is still arriving is read and discarded, then the connection closes.

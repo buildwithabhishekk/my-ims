@@ -160,11 +160,11 @@ async function createOrDuplicate(tx: TransactionClient, p: PreparedAlert): Promi
 
   // Check if service has an existing non-resolved incident + Unique constraint on [service, team]
   let incident = await hasUnresolvedIncident(tx, p.service.id, p.service.teamId);
-  
+
   const isNewIncident = !incident;
   // No - create an incident & audit event : INCIDENT_CREATED
   if (!incident) {
-     incident = await createIncident(tx, {
+    incident = await createIncident(tx, {
       ...text,
       severity,
       teamId: p.service.teamId,
@@ -185,7 +185,7 @@ async function createOrDuplicate(tx: TransactionClient, p: PreparedAlert): Promi
       payload: { incidentId: incident.id, requestId: p.context.requestId },
     });
   }
-  
+
   const alert = await insertAlert(tx, {
     alert: p.alert,
     identity: p.identity,
@@ -208,9 +208,13 @@ async function createOrDuplicate(tx: TransactionClient, p: PreparedAlert): Promi
     aggregateId: alert.id,
     payload: { alertId: alert.id, incidentId: incident.id, requestId: p.context.requestId },
   });
-  
 
-  return { outcome: isNewIncident ? "INCIDENT_CREATED" : "ALERT_GROUPED", alertId: alert.id, incidentId: incident.id, error: null };
+  return {
+    outcome: isNewIncident ? 'INCIDENT_CREATED' : 'ALERT_GROUPED',
+    alertId: alert.id,
+    incidentId: incident.id,
+    error: null,
+  };
 }
 
 /**

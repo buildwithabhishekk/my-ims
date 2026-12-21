@@ -20,8 +20,8 @@ export function planClosure(postmortemId: string, reviewerId: string, now: Date)
         eventType: 'KNOWLEDGE_POSTMORTEM_UPSERT',
         aggregateId: postmortemId,
         aggregateType: 'POSTMORTEM',
-        payload: {postmortemId}
-      }
+        payload: { postmortemId },
+      },
     ],
   };
 }

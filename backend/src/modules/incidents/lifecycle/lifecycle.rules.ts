@@ -1,13 +1,10 @@
 import { ConflictError, ForbiddenError } from '../../../shared/errors/AppError.js';
 import type { AuthContext } from '../../../shared/types/auth-context.js';
+import { UNRESOLVED_INCIDENT_STATUSES } from '../incidents.constants.js';
 import type { IncidentStatus } from '../incidents.types.js';
 
 /** Statuses in which severity and assignment may still change. */
-export const UNRESOLVED_STATUSES: readonly IncidentStatus[] = [
-  'OPEN',
-  'ACKNOWLEDGED',
-  'MITIGATING',
-];
+export const UNRESOLVED_STATUSES: readonly IncidentStatus[] = UNRESOLVED_INCIDENT_STATUSES;
 
 /** Gate 3: `409 INVALID_STATE_TRANSITION`; `requiredStatus` is one status or the allowed set. */
 export function assertRequiredState(
