@@ -16,7 +16,7 @@
     "rootDir": ".",
     "outDir": "./dist",
     "incremental": true,
-    "types": ["node", "jest"],
+    "types": ["node", "jest"]
   },
   "include": ["src/**/*", "test/**/*", "prisma.config.ts"]
 }

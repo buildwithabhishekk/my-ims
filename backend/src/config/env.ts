@@ -6,7 +6,7 @@ type Duration = `${number}${'s' | 'm' | 'h' | 'd'}`;
 export interface Config {
   nodeEnv: 'development' | 'test' | 'production';
   port: number;
-  corsOrigins: string,
+  corsOrigins: string;
   databaseUrl: string;
   directUrl: string;
   jwtSecret: string;
@@ -94,7 +94,7 @@ export const RATE_LIMITED_QUEUES = [
   'notifications',
   'postmortem',
   'investigation',
-  'knowledge-sync'
+  'knowledge-sync',
 ] as const;
 
 export type RateLimitedQueue = (typeof RATE_LIMITED_QUEUES)[number];
@@ -204,25 +204,42 @@ export function getJobsConfig(): JobsConfig {
   return cachedJobs;
 }
 
-/** Email delivery settings (SLICE-09, SendGrid). Every value must be configured. */
-export interface NotificationsConfig {
-  sendgridApiKey: string;
-  fromEmail: string;
-  sendTimeoutMs: number;
-}
+/** Email delivery settings (Resend primary provider, plus `noop` mode for load testing). */
+export type NotificationsConfig =
+  | {
+      provider: 'resend';
+      resendApiKey: string;
+      fromEmail: string;
+      sendTimeoutMs: number;
+    }
+  | {
+      provider: 'noop';
+    };
 
-const notificationsEnvSchema = z.object({
-  SENDGRID_API_KEY: z.string().min(1),
+const emailProviderSchema = z.object({
+  EMAIL_PROVIDER: z.enum(['resend', 'noop']).default('resend'),
+});
+
+const resendNotificationsEnvSchema = z.object({
+  RESEND_API_KEY: z.string().min(1),
   NOTIFICATION_FROM_EMAIL: z.email(),
   NOTIFICATION_SEND_TIMEOUT_MS: positiveInt,
 });
 
 export function parseNotificationsConfig(env: NodeJS.ProcessEnv): NotificationsConfig {
-  const result = notificationsEnvSchema.safeParse(env);
+  const providerResult = emailProviderSchema.safeParse(env);
+  if (!providerResult.success) throw toConfigError(env, providerResult.error.issues);
+
+  if (providerResult.data.EMAIL_PROVIDER === 'noop') {
+    return { provider: 'noop' };
+  }
+
+  const result = resendNotificationsEnvSchema.safeParse(env);
   if (!result.success) throw toConfigError(env, result.error.issues);
 
   return {
-    sendgridApiKey: result.data.SENDGRID_API_KEY,
+    provider: 'resend',
+    resendApiKey: result.data.RESEND_API_KEY,
     fromEmail: result.data.NOTIFICATION_FROM_EMAIL,
     sendTimeoutMs: result.data.NOTIFICATION_SEND_TIMEOUT_MS,
   };
@@ -366,8 +383,7 @@ export function getInvestigationRetentionConfig(): InvestigationRetentionConfig 
   return cachedRetention;
 }
 
-
-// Feature flags and cost/latency guardrails governing Phase 3–5 RAG investigations.
+// Feature flags and cost/latency guardrails governing RAG investigations and the Cost Gate.
 export interface InvestigationRagConfig {
   ragEnabled: boolean;
   costGateEnabled: boolean;
@@ -386,11 +402,7 @@ export interface InvestigationRagConfig {
  * - Throws explicitly on typos like `"yes"` or `"1"` so feature flags never silently misbehave.
  * - Side effects: None.
  */
-function parseEnvBoolean(
-  env: NodeJS.ProcessEnv,
-  key: string,
-  defaultValue: boolean,
-): boolean {
+function parseEnvBoolean(env: NodeJS.ProcessEnv, key: string, defaultValue: boolean): boolean {
   const raw = env[key]?.trim().toLowerCase();
   if (raw === undefined || raw === '') return defaultValue;
   if (raw === 'true') return true;
@@ -423,7 +435,7 @@ function parseEnvNumber(
 }
 
 /**
- * Parses Phase 3–5 RAG investigation feature flags, orchestrator bounds, and Cost Gate limits.
+ * Parses RAG investigation feature flags, orchestrator bounds, and Cost Gate limits.
  * - Defaults `ragEnabled` and `costGateEnabled` to `false` so existing SLICE-12 deployments and
  *   integration tests experience zero behavioral drift until explicitly activated.
  * - Side effects: None.

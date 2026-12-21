@@ -4,7 +4,7 @@
     "rootDir": "src",
     "outDir": "./dist",
     "types": ["node"],
-    "incremental": false,
+    "incremental": false
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "test", "**/*.spec.ts"]

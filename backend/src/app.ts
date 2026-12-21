@@ -34,10 +34,9 @@ export function createApp({
       .filter(Boolean),
   );
 
-  
   const corsOptions: CorsOptions = {
     origin(origin, cb) {
-      const allowed = !origin || allowedOrigins.has(origin)
+      const allowed = !origin || allowedOrigins.has(origin);
       // No Origin Header = curl / server-to-server / same-origin: not a browser CORS request
       cb(null, allowed); // false = no CORS headers; don't throw (would be a 500)
     },
@@ -47,11 +46,10 @@ export function createApp({
     exposedHeaders: ['Authorization'],
     maxAge: 600, // cache preflight (10 min)
   };
-  
-  
+
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // future: to be set to the real hop count
-  
+
   app.use(requestMiddleware);
   app.use(httpLogger);
 
@@ -82,7 +80,7 @@ export function createApp({
     res.setHeader('Pragma', 'no-cache');
     next();
   });
-  
+
   app.use('/api/v1', apiRouter);
 
   app.use((_req, res) => {

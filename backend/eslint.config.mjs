@@ -11,7 +11,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
 
-  // CommonJS tool configs (jest.config.js, ...)
+  // CommonJS tool configs (jest.config.js, global-setup.cjs, ...)
   {
     files: ['**/*.js', '**/*.cjs'],
     languageOptions: {
@@ -51,97 +51,106 @@ export default tseslint.config(
       ],
     },
     rules: {
-      // Boundaries/element-types and boundaries/entry-point
-
-      'boundaries/element-types': [
+      // Unified v7 dependency + public entry-point policies (zero deprecation warnings)
+      'boundaries/dependencies': [
         'error',
         {
           default: 'disallow',
-
-          rules: [
-            // Every module can use shared + infra
+          policies: [
+            // Every module can use shared + infra (file by file)
             {
-              from: 'module',
-              allow: ['shared', 'infra'],
+              from: { element: { type: 'module' } },
+              allow: { to: { element: { type: ['shared', 'infra'] } } },
             },
 
-            // A module can use itself
+            // A module can use its own internal files
             {
-              from: 'module',
-              allow: [['module', { moduleName: '{{from.moduleName}}' }]],
+              from: { element: { type: 'module' } },
+              allow: {
+                to: {
+                  element: {
+                    type: 'module',
+                    captured: { moduleName: '{{from.element.captured.moduleName}}' },
+                  },
+                },
+              },
             },
 
-            // Every module can use identity (auth guard and authorization helpers)
+            // Every module can use identity and notifications through their public index.ts only
             {
-              from: 'module',
-              allow: [['module', { moduleName: 'identity' }]],
+              from: { element: { type: 'module' } },
+              allow: {
+                to: {
+                  element: {
+                    type: 'module',
+                    captured: { moduleName: ['identity', 'notifications'] },
+                    fileInternalPath: 'index.ts',
+                  },
+                },
+              },
             },
 
-            // Every module can use notifications (enqueueNotification), through its index.ts
+            // alerts -> incidents, appService (through public index.ts only)
             {
-              from: 'module',
-              allow: [['module', { moduleName: 'notifications' }]],
+              from: { element: { type: 'module', captured: { moduleName: 'alerts' } } },
+              allow: {
+                to: {
+                  element: {
+                    type: 'module',
+                    captured: { moduleName: ['incidents', 'appService'] },
+                    fileInternalPath: 'index.ts',
+                  },
+                },
+              },
             },
 
-            // alerts -> incidents, appService
+            // incidents -> appService (escalation chain), notifications
             {
-              from: [['module', { moduleName: 'alerts' }]],
-              allow: [
-                ['module', { moduleName: 'incidents' }],
-                ['module', { moduleName: 'appService' }],
-              ],
+              from: { element: { type: 'module', captured: { moduleName: 'incidents' } } },
+              allow: {
+                to: {
+                  element: {
+                    type: 'module',
+                    captured: { moduleName: ['appService', 'notifications'] },
+                    fileInternalPath: 'index.ts',
+                  },
+                },
+              },
             },
 
-            // incidents -> appService (escalation chain, SLICE-05), notifications (producer
-            // contract, SLICE-05 / SLICE-09)
+            // ai -> knowledge (through public index.ts only)
             {
-              from: [['module', { moduleName: 'incidents' }]],
-              allow: [
-                ['module', { moduleName: 'appService' }],
-                ['module', { moduleName: 'notifications' }],
-              ],
-            },
-            {
-              from: [['module', { moduleName: 'ai' }]],
-              allow: [['module', { moduleName: 'knowledge' }]],
+              from: { element: { type: 'module', captured: { moduleName: 'ai' } } },
+              allow: {
+                to: {
+                  element: {
+                    type: 'module',
+                    captured: { moduleName: 'knowledge' },
+                    fileInternalPath: 'index.ts',
+                  },
+                },
+              },
             },
 
-            // Workers are composition code: they may use modules, shared and infra
+            // Workers are composition code: they may use shared/infra/workers freely and modules via index.ts
             {
-              from: 'workers',
-              allow: ['module', 'shared', 'infra', 'workers'],
+              from: { element: { type: 'workers' } },
+              allow: {
+                to: [
+                  { element: { type: ['shared', 'infra', 'workers'] } },
+                  { element: { type: 'module', fileInternalPath: 'index.ts' } },
+                ],
+              },
             },
 
             // infra and shared stay free of business modules
             {
-              from: 'infra',
-              allow: ['shared', 'infra'],
+              from: { element: { type: 'infra' } },
+              allow: { to: { element: { type: ['shared', 'infra'] } } },
             },
             {
-              from: 'shared',
-              allow: ['shared'],
-            },
-          ],
-        },
-      ],
-
-      // Other modules must be entered through index.ts
-      'boundaries/entry-point': [
-        'error',
-        {
-          default: 'disallow',
-
-          rules: [
-            // Only a module's index.ts is public
-            {
-              target: 'module',
-              allow: 'index.ts',
-            },
-
-            // Everything else is importable file by file
-            {
-              target: ['shared', 'infra', 'workers'],
-              allow: '**',
+              from: { element: { type: 'shared' } },
+              allow: { to: { element: { type: 'shared' } } },
             },
           ],
         },
