@@ -309,10 +309,9 @@ model Alert {
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now())
 
-  // Inserted separately via migrations
-
-  // @@index([alertSourceId, sourceEventId], map: "idx_alert_sourceId_sourceEventId")
-  // @@index([alertSourceId, sourceFingerprint], map: "idx_alert_sourceId_fingerprint")
+  // Non-unique lookup indexes for source-resolved deliveries
+  @@index([alertSourceId, sourceEventId], map: "idx_alert_sourceId_sourceEventId")
+  @@index([alertSourceId, sourceFingerprint], map: "idx_alert_sourceId_fingerprint")
 
   @@unique([alertSourceId, activeIdentityKey])
   @@index([sourceUrl], map: "idx_alert_sourceUrl")
