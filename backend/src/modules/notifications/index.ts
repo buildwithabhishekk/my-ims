@@ -14,4 +14,6 @@ export {
   type EmailReceipt,
 } from './email-provider.js';
 export { FakeEmailProvider } from './fake-email-provider.js';
-export { createSendGridEmailProvider, type SendGridConfig } from './sendgrid-email-provider.js';
+export { createNoopEmailProvider } from './noop-email-provider.js';
+export { createResendEmailProvider, type ResendConfig } from './resend-email-provider.js';
+export { EMAIL_PROVIDERS, type EmailProviderName } from './notifications.constants.js';

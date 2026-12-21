@@ -51,7 +51,7 @@ describe('module boundary for notifications (SLICE-09 §4.7)', () => {
 
     expect(results.slice(0, 4)).toEqual([[], [], [], []]);
     for (const errors of results.slice(4)) {
-      expect(errors.join('\n')).toContain('boundaries/entry-point');
+      expect(errors.join('\n')).toContain('boundaries/dependencies');
     }
   });
 

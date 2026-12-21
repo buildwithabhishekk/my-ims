@@ -1,3 +1,8 @@
+import {
+  NOTIFICATION_DETAIL_MAX_VALUE_LENGTH,
+  NOTIFICATION_DETAIL_PREFIX,
+} from './notifications.constants.js';
+
 /**
  * The optional facts a producer may add to a notification beyond what the database holds
  * (SLICE-12 §4.5: the user, the number of attempts, the latest action of a blocked requester).
@@ -14,9 +19,8 @@ export const NOTIFICATION_DETAIL_LABELS = {
 export type NotificationDetailKey = keyof typeof NOTIFICATION_DETAIL_LABELS;
 export type NotificationDetails = Partial<Record<NotificationDetailKey, string | number>>;
 
-const PREFIX = 'detail_';
-/** The outbox payload allows strings of at most 128 characters. */
-const MAX_VALUE_LENGTH = 128;
+const PREFIX = NOTIFICATION_DETAIL_PREFIX;
+const MAX_VALUE_LENGTH = NOTIFICATION_DETAIL_MAX_VALUE_LENGTH;
 
 const KEYS = Object.keys(NOTIFICATION_DETAIL_LABELS) as NotificationDetailKey[];
 

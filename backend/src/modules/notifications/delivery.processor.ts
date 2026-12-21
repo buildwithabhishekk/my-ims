@@ -21,6 +21,10 @@ import {
   type StoredNotification,
 } from './notification.repository.js';
 import { detailsFromPayload } from './details.js';
+import {
+  LEGACY_ALERT_SOURCE_BLOCKED_EVENT,
+  NO_RECIPIENTS_REASON,
+} from './notifications.constants.js';
 import { recordNotification } from './record-notification.js';
 import { renderMessage } from './templates.js';
 
@@ -34,7 +38,7 @@ export type DeliveryDeps = {
 };
 
 const uuid = z.uuid();
-const ALERT_SOURCE_BLOCKED = 'ALERT_SOURCE_BLOCKED';
+const ALERT_SOURCE_BLOCKED = LEGACY_ALERT_SOURCE_BLOCKED_EVENT;
 
 const idOf = (payload: ProcessorInput['payload'], key: string): string | undefined => {
   const value = payload[key];
@@ -72,7 +76,7 @@ function isNoRecipientsFailure(row: StoredNotification): boolean {
     typeof response === 'object' &&
     response !== null &&
     !Array.isArray(response) &&
-    response.reason === 'NO_RECIPIENTS'
+    response.reason === NO_RECIPIENTS_REASON
   );
 }
 
@@ -171,7 +175,7 @@ export function createNotificationProcessor(deps: DeliveryDeps): OutboxProcessor
       if (emails.length === 0) {
         await finishAttempt(db, notificationId, clock(), {
           to: 'FAILED',
-          providerResponse: { reason: 'NO_RECIPIENTS' },
+          providerResponse: { reason: NO_RECIPIENTS_REASON },
           countAttempt: false,
         });
         log.warn({ outcome: 'no_recipients' }, 'No recipient can be reached; stored as FAILED');
