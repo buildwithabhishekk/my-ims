@@ -168,7 +168,7 @@ api.interceptors.response.use(
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
         return api(originalRequest);
       } catch {
-        authTokenStore.clear();
+        authTokenStore.clear(true);
         onForceLogout?.();
 
         return Promise.reject(

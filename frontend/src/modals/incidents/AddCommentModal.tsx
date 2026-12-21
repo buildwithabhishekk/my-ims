@@ -37,7 +37,7 @@ const AddCommentModal = ({
   return (
     <ModalShell
       title="Add Incident Comment"
-      subtitle="Recorded permanently in the incident activity timeline (I10)."
+      subtitle="Recorded permanently in the incident activity timeline."
       onClose={onClose}
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

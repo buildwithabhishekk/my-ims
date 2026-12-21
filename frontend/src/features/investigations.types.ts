@@ -77,7 +77,7 @@ const UUID_PATTERN =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /**
- * Safely parses Phase 4/5 `sourceReference` strings into clean provenance labels and internal links.
+ * Safely parses RAG `sourceReference` strings into clean provenance labels and internal links.
  * Never constructs broken incident URLs for non-incident RUNBOOK / SOP / ARCHITECTURE_DOC chunks.
  */
 export function parseEvidenceProvenance(

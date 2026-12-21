@@ -52,8 +52,8 @@ const TeamWorkspacePage = () => {
           Team &amp; Services
         </h1>
         <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-          Read-only view of your authorized team (T3), owned services (S2/S3),
-          and for Team Leads / Admins: roster (U2) and escalation policies (S6).
+          Read-only view of your team, owned services, and (for Team Leads and
+          Admins) team roster and escalation policies.
         </p>
       </div>
 

@@ -7,7 +7,7 @@ const LogoutAllModal = ({ onClose }: { onClose: () => void }) => {
   return (
     <ModalShell
       title="Log out of all devices"
-      subtitle="Revokes every active refresh session for your account (A4)."
+      subtitle="Revokes every active session for your account across all devices."
       maxWidth="max-w-sm"
       onClose={onClose}
     >

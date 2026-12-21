@@ -1,75 +1,28 @@
-# React + TypeScript + Vite
+# IMS Operations Console (Frontend)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + TypeScript + Vite operations console for the Incident Management System (**@buildwithabhishekK**).
 
-Currently, two official plugins are available:
+## Key capabilities
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Authentication & RBAC:** In-memory JWT access tokens with single-flight HttpOnly cookie refresh, role-aware navigation, and `404` route masking on Admin system pages for non-Admins.
+- **Live Incident Operations:** Cursor-paginated team incident feed, live SLA countdown clocks, lifecycle action modals, immutable activity timelines, alert payload inspector, and automatic polling pause once an incident is `CLOSED`.
+- **AI Investigations & Postmortems:** Request idempotent RAG investigation briefs, inspect server-verified evidence provenance across runbooks/SOPs/postmortems/alert history, edit or approve AI postmortem drafts, and trigger manual closure fallback.
+- **Admin Consoles (`/system/*`):** Manage teams, users, services, 4-tier escalation policies, and inspect/redrive dead-lettered incident and notification outbox jobs live via `/api/v1/system/dead-letters/*`.
+- **Theme System:** Carbon (`#0A0F1A`), Emerald (`#059669` / `#10B981`), and Ops Amber (`#F59E0B`) light/dark/system theme switcher.
 
-## React Compiler
+## Local development
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```powershell
+cd frontend
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Vite runs strictly on `http://localhost:5173` (configured in `vite.config.ts`) and connects to the backend API configured via `VITE_BACKEND_URL` (default `http://localhost:3001/api/v1`).
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Scripts
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+- `npm run dev` — Start Vite development server (`:5173`)
+- `npm run build` — Type-check (`tsc -b`) and produce production bundle
+- `npm run lint` — Run ESLint across `src/`
+- `npm run preview` — Preview the production build locally

@@ -104,7 +104,7 @@ const SettingsPage = () => {
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200 dark:hover:bg-gray-800"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Logout This Device (A3)
+            Logout This Device
           </button>
           <button
             type="button"
@@ -112,7 +112,7 @@ const SettingsPage = () => {
             className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-gray-950 dark:hover:bg-amber-400"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Revoke All Sessions (A4)
+            Revoke All Sessions
           </button>
         </div>
       </section>

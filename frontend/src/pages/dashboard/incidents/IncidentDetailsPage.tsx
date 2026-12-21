@@ -252,7 +252,10 @@ const IncidentDetailsPage = () => {
                 />
 
                 {incidentId && (
-                  <IncidentActivityTimeline incidentId={incidentId} />
+                  <IncidentActivityTimeline
+                    incidentId={incidentId}
+                    poll={incident.status !== "CLOSED"}
+                  />
                 )}
               </div>
 

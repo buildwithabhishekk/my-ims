@@ -15,7 +15,7 @@ const ConfirmApproveModal = ({
   return (
     <ModalShell
       title="Approve Postmortem & Close Incident"
-      subtitle="Escalation-chain members only (P3). This action is atomic and irreversible."
+      subtitle="Escalation-chain members only. This action is atomic and irreversible."
       maxWidth="max-w-md"
       onClose={onClose}
     >

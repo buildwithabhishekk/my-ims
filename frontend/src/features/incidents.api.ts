@@ -94,7 +94,10 @@ export function useIncidentDetail(incidentId: string | undefined) {
       return res.data.data;
     },
     enabled: Boolean(incidentId),
-    refetchInterval: incidentsDefaultRefetchInterval,
+    refetchInterval: (query) =>
+      query.state.data?.status === "CLOSED"
+        ? false
+        : incidentsDefaultRefetchInterval,
   });
 }
 
@@ -102,6 +105,7 @@ export function useIncidentTimeline(
   incidentId: string | undefined,
   limit = 20,
   offset = 0,
+  poll = true,
 ) {
   return useQuery({
     queryKey: incidentKeys.timeline(incidentId ?? "", limit, offset),
@@ -116,7 +120,7 @@ export function useIncidentTimeline(
       return res.data;
     },
     enabled: Boolean(incidentId),
-    refetchInterval: incidentsDefaultRefetchInterval,
+    refetchInterval: poll ? incidentsDefaultRefetchInterval : false,
     placeholderData: keepPreviousData,
   });
 }

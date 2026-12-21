@@ -92,9 +92,8 @@ const PoliciesPage = () => {
           </h1>
         </div>
         <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-          Every service has exactly one 4-tier escalation policy (created inline
-          by S1). Update responders below when no unresolved incidents are open
-          (S6–S7).
+          Every service has one 4-tier escalation policy created with the
+          service. Update responders below when no unresolved incidents are open.
         </p>
       </div>
 
@@ -259,7 +258,7 @@ const PoliciesPage = () => {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-45 dark:bg-emerald-500 dark:text-gray-950"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  {updateMutation.isPending ? "Saving…" : "Update Policy (S7)"}
+                  {updateMutation.isPending ? "Saving…" : "Update Policy"}
                 </button>
               </div>
             </form>

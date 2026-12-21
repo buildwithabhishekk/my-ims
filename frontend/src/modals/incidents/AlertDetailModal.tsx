@@ -39,7 +39,7 @@ const AlertDetailModal = ({
   return (
     <ModalShell
       title={data?.name ?? "Alert Details & Original Payload"}
-      subtitle={`Alert ID: ${alertId} (I12)`}
+      subtitle={`Alert ID: ${alertId}`}
       maxWidth="max-w-2xl"
       onClose={onClose}
     >

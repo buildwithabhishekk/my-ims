@@ -171,7 +171,7 @@ const UsersPage = () => {
           </div>
           <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
             Provision engineers &amp; team leads, manage team assignments, and
-            deactivate accounts (U1–U4).
+            deactivate accounts.
           </p>
         </div>
 
@@ -309,7 +309,7 @@ const UsersPage = () => {
       {showCreate && (
         <ModalShell
           title="Create User"
-          subtitle="Admin users are seeded via CLI only; create Engineer or Team Lead accounts here (U1)."
+          subtitle="Admin users are seeded via CLI only; create Engineer or Team Lead accounts here."
           maxWidth="max-w-md"
           onClose={() => setShowCreate(false)}
         >
@@ -454,7 +454,7 @@ const UsersPage = () => {
       {editing && (
         <ModalShell
           title={`Edit User: ${editing.name}`}
-          subtitle={`${editing.email} (email is immutable · U4)`}
+          subtitle={`${editing.email} (email is immutable)`}
           maxWidth="max-w-md"
           onClose={() => setEditing(null)}
         >

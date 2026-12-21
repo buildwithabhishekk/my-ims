@@ -7,7 +7,7 @@ const LogoutModal = ({ onClose }: { onClose: () => void }) => {
   return (
     <ModalShell
       title="Log out of this device"
-      subtitle="Revokes your current refresh session and clears local cache (A3)."
+      subtitle="Ends your current session and clears local cached data."
       maxWidth="max-w-sm"
       onClose={onClose}
     >

@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
   Copy,
   RefreshCw,
+  RotateCcw,
   Terminal,
-  TriangleAlert,
 } from "lucide-react";
 import { api } from "../../lib/api";
+import { ErrorBanner } from "../../components/ui/Primitives";
 
 interface DeadLetterIncidentJob {
   id: string;
@@ -37,9 +38,11 @@ ORDER BY "createdAt" DESC
 LIMIT 50;`;
 
 const DeadIncidentsPage = () => {
+  const queryClient = useQueryClient();
   const [category, setCategory] = useState<string>("ALL");
   const [redriveId, setRedriveId] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [redrivenId, setRedrivenId] = useState<string | null>(null);
 
   const dlqQuery = useQuery({
     queryKey: ["system", "dead-incidents", category],
@@ -56,9 +59,21 @@ const DeadIncidentsPage = () => {
     retry: false,
   });
 
-  const isEndpointUnexposed = dlqQuery.isError && dlqQuery.error.status === 404;
-  const items = dlqQuery.data ?? [];
+  const redriveMutation = useMutation({
+    mutationFn: async (outboxEventId: string) => {
+      const res = await api.post<{ data: { id: string; status: string } }>(
+        `/system/dead-letters/${encodeURIComponent(outboxEventId)}/redrive`,
+      );
+      return res.data.data;
+    },
+    onSuccess: (result) => {
+      setRedrivenId(result.id);
+      setRedriveId("");
+      queryClient.invalidateQueries({ queryKey: ["system", "dead-incidents"] });
+    },
+  });
 
+  const items = dlqQuery.data ?? [];
   const redriveCommand = `npm run redrive:outbox -- --id ${redriveId.trim() || "<outboxEventId>"}`;
 
   const copyText = async (key: string, text: string) => {
@@ -94,7 +109,7 @@ const DeadIncidentsPage = () => {
           className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
         >
           <RefreshCw className="h-3.5 w-3.5" />
-          Check Queue
+          Refresh Queue
         </button>
       </div>
 
@@ -114,6 +129,28 @@ const DeadIncidentsPage = () => {
           </button>
         ))}
       </div>
+
+      {redrivenId && (
+        <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-950/30 dark:text-emerald-200">
+          Re-queued outbox event <code className="font-mono">{redrivenId}</code>{" "}
+          to <code className="font-mono">PENDING</code> for worker relay.
+        </div>
+      )}
+
+      {redriveMutation.isError && (
+        <ErrorBanner
+          error={redriveMutation.error}
+          title="Failed to redrive outbox event"
+        />
+      )}
+
+      {dlqQuery.isError && (
+        <ErrorBanner
+          error={dlqQuery.error}
+          title="Failed to load dead-lettered incident jobs"
+          onRetry={() => dlqQuery.refetch()}
+        />
+      )}
 
       {!dlqQuery.isError && !dlqQuery.isPending && (
         <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-800 dark:bg-gray-900">
@@ -156,10 +193,12 @@ const DeadIncidentsPage = () => {
                       <td className="py-2.5 pl-3 text-right">
                         <button
                           type="button"
-                          onClick={() => setRedriveId(item.id)}
-                          className="rounded bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+                          disabled={redriveMutation.isPending}
+                          onClick={() => redriveMutation.mutate(item.id)}
+                          className="inline-flex items-center gap-1 rounded bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
                         >
-                          Prepare Redrive
+                          <RotateCcw className="h-3 w-3" />
+                          Redrive
                         </button>
                       </td>
                     </tr>
@@ -168,30 +207,6 @@ const DeadIncidentsPage = () => {
               </table>
             </div>
           )}
-        </div>
-      )}
-
-      {isEndpointUnexposed && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/30 dark:text-amber-200">
-          <div className="flex items-start gap-2.5">
-            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div className="space-y-1">
-              <p className="font-semibold">
-                Live HTTP DLQ Endpoint Not Yet Exposed (PostgreSQL + Operator CLI Mode)
-              </p>
-              <p className="leading-relaxed">
-                Dead-lettered outbox records remain durable in PostgreSQL with
-                best-effort announcements to BullMQ&apos;s{" "}
-                <code className="font-mono">dead-letter</code> queue. Once{" "}
-                <code className="font-mono">
-                  GET /api/v1/system/dead-letters/incidents
-                </code>{" "}
-                is added to the backend, live dead-lettered incident, SLA,
-                postmortem, triage, and knowledge-sync rows will render
-                automatically here.
-              </p>
-            </div>
-          </div>
         </div>
       )}
 
@@ -208,13 +223,24 @@ const DeadIncidentsPage = () => {
             to <code className="font-mono">PENDING</code> so the relay republishes
             it safely (all consumers are idempotent).
           </p>
-          <input
-            type="text"
-            value={redriveId}
-            onChange={(e) => setRedriveId(e.target.value)}
-            placeholder="Paste OutboxEvent UUID…"
-            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-xs dark:border-gray-700 dark:bg-gray-950"
-          />
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={redriveId}
+              onChange={(e) => setRedriveId(e.target.value)}
+              placeholder="Paste OutboxEvent UUID…"
+              className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-xs dark:border-gray-700 dark:bg-gray-950"
+            />
+            <button
+              type="button"
+              disabled={!redriveId.trim() || redriveMutation.isPending}
+              onClick={() => redriveMutation.mutate(redriveId.trim())}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-45 dark:bg-emerald-500 dark:text-gray-950"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Redrive Now
+            </button>
+          </div>
           <div className="flex items-center justify-between gap-2 rounded-lg bg-gray-950 p-3 font-mono text-xs text-emerald-300">
             <code className="truncate">{redriveCommand}</code>
             <button
@@ -228,7 +254,7 @@ const DeadIncidentsPage = () => {
                 </>
               ) : (
                 <>
-                  <Copy className="h-3 w-3" /> Copy
+                  <Copy className="h-3 w-3" /> Copy CLI
                 </>
               )}
             </button>

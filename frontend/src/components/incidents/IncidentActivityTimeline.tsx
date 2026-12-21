@@ -97,7 +97,13 @@ function renderEventDetails(item: TimelineItem) {
   );
 }
 
-const IncidentActivityTimeline = ({ incidentId }: { incidentId: string }) => {
+const IncidentActivityTimeline = ({
+  incidentId,
+  poll = true,
+}: {
+  incidentId: string;
+  poll?: boolean;
+}) => {
   const [offset, setOffset] = useState(0);
   const {
     data,
@@ -107,7 +113,7 @@ const IncidentActivityTimeline = ({ incidentId }: { incidentId: string }) => {
     isError,
     error,
     refetch,
-  } = useIncidentTimeline(incidentId, LIMIT, offset);
+  } = useIncidentTimeline(incidentId, LIMIT, offset, poll);
 
   if (isPending) {
     return (

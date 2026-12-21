@@ -193,8 +193,8 @@ const PostmortemPage = () => {
               </h2>
               <p className="text-xs text-red-800/90 dark:text-red-300/90">
                 The incident remains <strong>RESOLVED</strong>. Any team member
-                can retry AI generation (P4), or an escalation-chain member can
-                write the postmortem manually and close the incident (P5).
+                can retry AI generation, or an escalation-chain member can
+                write the postmortem manually and close the incident.
               </p>
             </div>
           </div>
@@ -213,14 +213,14 @@ const PostmortemPage = () => {
               <RotateCcw className="h-3.5 w-3.5" />
               {retryMutation.isPending
                 ? "Queueing Retry…"
-                : "Retry AI Draft (P4)"}
+                : "Retry AI Draft"}
             </button>
             <button
               type="button"
               onClick={() => setShowManualForm(true)}
               className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-gray-950"
             >
-              Write Manual Postmortem &amp; Close (P5)
+              Write Manual Postmortem &amp; Close
             </button>
           </div>
         </div>
@@ -282,8 +282,8 @@ const PostmortemPage = () => {
             <div>
               <h2 className="text-sm font-semibold">
                 {showManualForm
-                  ? "Manual Postmortem Authoring (P5)"
-                  : "Editable AI Draft (P2)"}
+                  ? "Manual Postmortem Authoring"
+                  : "Editable AI Draft"}
               </h2>
               <p className="text-xs text-gray-500 dark:text-gray-400">
                 {showManualForm
@@ -392,7 +392,7 @@ const PostmortemPage = () => {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-45 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-200"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  {editMutation.isPending ? "Saving…" : "Save Draft (P2)"}
+                  {editMutation.isPending ? "Saving…" : "Save Draft"}
                 </button>
                 <button
                   type="button"
@@ -403,7 +403,7 @@ const PostmortemPage = () => {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-gray-950"
                 >
                   <CircleCheck className="h-3.5 w-3.5" />
-                  Approve &amp; Close Incident (P3)
+                  Approve &amp; Close Incident
                 </button>
               </>
             )}

@@ -84,8 +84,7 @@ const TeamsPage = () => {
             </h1>
           </div>
           <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            Create, rename, and activate/deactivate authorization boundary teams
-            (T1–T4).
+            Create, rename, and activate or deactivate organization teams.
           </p>
         </div>
 
@@ -249,7 +248,7 @@ const TeamsPage = () => {
       {editing && (
         <ModalShell
           title={`Edit Team: ${editing.name}`}
-          subtitle="Rename or change ACTIVE / DEACTIVATED status (T4)."
+          subtitle="Rename or change ACTIVE / DEACTIVATED status."
           maxWidth="max-w-md"
           onClose={() => setEditing(null)}
         >

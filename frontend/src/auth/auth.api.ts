@@ -35,6 +35,7 @@ export function useCurrentUser() {
       };
     },
     staleTime: 1000 * 60 * 5, // Keep user profile fresh for 5 mins
+    refetchOnWindowFocus: false,
   });
 }
 

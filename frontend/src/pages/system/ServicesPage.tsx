@@ -218,7 +218,7 @@ const ServicesPage = () => {
           </div>
           <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
             Register services with P0–P3 SLA thresholds and their inline 4-tier
-            escalation policy (S1–S4).
+            escalation policy.
           </p>
         </div>
 
@@ -332,7 +332,7 @@ const ServicesPage = () => {
       {showCreate && (
         <ModalShell
           title="Create Service & Escalation Policy"
-          subtitle="Creates the service and its single 4-tier escalation policy atomically (S1)."
+          subtitle="Creates the service and its 4-tier escalation policy atomically."
           maxWidth="max-w-2xl"
           onClose={() => setShowCreate(false)}
         >
@@ -557,7 +557,7 @@ const ServicesPage = () => {
       {editing && (
         <ModalShell
           title={`Edit Service: ${editing.name}`}
-          subtitle="Updates name, status, default severity, or SLA thresholds (blocked while open incidents exist · S4)."
+          subtitle="Updates name, status, default severity, or SLA thresholds (blocked while open incidents exist)."
           maxWidth="max-w-xl"
           onClose={() => setEditing(null)}
         >

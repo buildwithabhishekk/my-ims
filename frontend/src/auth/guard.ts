@@ -1,7 +1,6 @@
 import { redirect, type LoaderFunctionArgs } from "react-router";
 import { getValidToken } from "../lib/api";
 import { decodeAccessToken } from "./jwt";
-import type { userRole } from "./auth.api";
 
 // Auth Guard: runs BEFORE the dashboard (and any child) renders
 export async function requireAuth({ request }: LoaderFunctionArgs) {
@@ -22,16 +21,6 @@ export async function requireAdmin(args: LoaderFunctionArgs) {
     throw new Response("Not Found", { status: 404, statusText: "Not Found" });
   }
   return claims;
-}
-
-export function requireRole(allowed: readonly userRole[]) {
-  return async (args: LoaderFunctionArgs) => {
-    const claims = await requireAuth(args);
-    if (!allowed.includes(claims.role)) {
-      throw new Response("Forbidden", { status: 403, statusText: "Forbidden" });
-    }
-    return claims;
-  };
 }
 
 // Prevent open redirects: only allow same-site relative paths

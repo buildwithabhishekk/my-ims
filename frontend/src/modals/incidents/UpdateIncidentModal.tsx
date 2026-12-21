@@ -136,7 +136,7 @@ const UpdateIncidentModal = ({
   return (
     <ModalShell
       title="Incident Action"
-      subtitle="One atomic lifecycle or ownership action per request (API.md §8.3)."
+      subtitle="Apply one atomic lifecycle or ownership action at a time."
       onClose={onClose}
     >
       {availableActions.length === 0 ? (
