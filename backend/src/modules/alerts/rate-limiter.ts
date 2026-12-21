@@ -1,5 +1,10 @@
 import type { Redis } from 'ioredis';
 import { getRedis } from '../../infra/redis/redis.js';
+import {
+  createRedisRateLimiter,
+  MS_PER_SECOND,
+  type RedisRateLimitClient,
+} from '../../infra/rate-limit/index.js';
 import { logger } from '../../shared/observability/logger.js';
 import { SOURCE_RATE_LIMIT } from './webhook.config.js';
 import { dependencyUnavailable } from './webhook.errors.js';
@@ -13,7 +18,7 @@ export type RateLimitOutcome =
   | { kind: 'VIOLATION'; retryAfterMs: number; attemptCount: number; finalStage: boolean };
 
 export interface RateLimiter {
-  /** Atomically checks the block, counts up to `alertCount` alerts and escalates on a violation. */
+  /** Atomically checks the block, consumes up to `alertCount` tokens and escalates on a violation. */
   consume(alertSourceId: string, alertCount: number): Promise<RateLimitOutcome>;
   /**
    * Takes the right to write the Admin notice of the current block when it is still unwritten;
@@ -42,44 +47,6 @@ export function rateLimitKeys(alertSourceId: string) {
   };
 }
 
-/**
- * KEYS: block, count, level, notice, notice lock.
- * ARGV: alerts in the request, capacity, window ms, ladder memory ms, notice lock ms, final block
- * ms, then the block of each ladder step in ms.
- * Returns {status, allowed, retryAfterMs, level, finalStage}; status 0 = counted, 1 = new block,
- * 2 = already blocked.
- */
-const CONSUME_SCRIPT = `
-local blockTtl = redis.call('PTTL', KEYS[1])
-if blockTtl > 0 then return {2, 0, blockTtl, 0, 0} end
-local n = tonumber(ARGV[1])
-if n <= 0 then return {0, 0, 0, 0, 0} end
-local used = tonumber(redis.call('GET', KEYS[2]) or '0')
-local remaining = tonumber(ARGV[2]) - used
-if remaining <= 0 then
-  local level = redis.call('INCR', KEYS[3])
-  redis.call('PEXPIRE', KEYS[3], ARGV[4])
-  local steps = #ARGV - 6
-  local ms = tonumber(ARGV[6])
-  local final = 1
-  if level <= steps then
-    ms = tonumber(ARGV[6 + level])
-    final = 0
-  end
-  redis.call('SET', KEYS[1], tostring(level), 'PX', ms)
-  redis.call('DEL', KEYS[2])
-  if final == 1 then
-    redis.call('SET', KEYS[4], 'pending:' .. level, 'PX', ms)
-    redis.call('SET', KEYS[5], '1', 'PX', ARGV[5])
-  end
-  return {1, 0, ms, level, final}
-end
-local allowed = math.min(n, remaining)
-local count = redis.call('INCRBY', KEYS[2], allowed)
-if count == allowed then redis.call('PEXPIRE', KEYS[2], ARGV[3]) end
-return {0, allowed, 0, 0, 0}
-`;
-
 /** KEYS: notice, notice lock. ARGV: lock ms. */
 const CLAIM_SCRIPT = `
 local value = redis.call('GET', KEYS[1])
@@ -99,41 +66,66 @@ end
 return 1
 `;
 
+const LADDER_STEPS_SECONDS: readonly number[] = [
+  ...SOURCE_RATE_LIMIT.blockStepsMs.map((ms) => Math.ceil(ms / MS_PER_SECOND)),
+  Math.ceil(SOURCE_RATE_LIMIT.finalBlockMs / MS_PER_SECOND),
+];
+
+const LEVEL_TTL_SECONDS = Math.ceil(SOURCE_RATE_LIMIT.ladderMemoryMs / MS_PER_SECOND);
+
+/**
+ * Webhook alert source rate limiter backed by the shared Redis **Token Bucket** (`src/infra/rate-limit/`).
+ * - Capacity = `SOURCE_RATE_LIMIT.alertsPerWindow` (15 alerts / 60s), continuously refilling.
+ * - Supports variable batch cost (`cost = alertCount`) and partial-batch acceptance (`allowPartial: true`).
+ * - Escalates the penalty ladder on full rejection and writes a pending Admin notice at final stage.
+ */
 export function createRateLimiter(redis?: Redis): RateLimiter {
   const client = () => redis ?? getRedis();
 
   return {
     async consume(alertSourceId, alertCount) {
       const keys = rateLimitKeys(alertSourceId);
-      let reply: number[];
+      const c = client();
+      const limiter = createRedisRateLimiter(c as unknown as RedisRateLimitClient);
+      let res;
       try {
-        reply = (await client().eval(
-          CONSUME_SCRIPT,
-          5,
-          keys.block,
-          keys.count,
-          keys.level,
-          keys.notice,
-          keys.noticeLock,
-          alertCount,
-          SOURCE_RATE_LIMIT.alertsPerWindow,
-          SOURCE_RATE_LIMIT.windowMs,
-          SOURCE_RATE_LIMIT.ladderMemoryMs,
-          SOURCE_RATE_LIMIT.noticeLockMs,
-          SOURCE_RATE_LIMIT.finalBlockMs,
-          ...SOURCE_RATE_LIMIT.blockStepsMs,
-        )) as number[];
+        res = await limiter.consumeTokenBucket({
+          keys: { stateKey: keys.count, blockKey: keys.block, levelKey: keys.level },
+          capacity: SOURCE_RATE_LIMIT.alertsPerWindow,
+          windowMs: SOURCE_RATE_LIMIT.windowMs,
+          cost: alertCount,
+          allowPartial: true,
+          ladder: { stepsSeconds: LADDER_STEPS_SECONDS, levelTtlSeconds: LEVEL_TTL_SECONDS },
+        });
       } catch (err) {
         logger.warn({ err }, 'Source rate limiter unavailable');
         throw dependencyUnavailable();
       }
 
-      const [status, allowed = 0, retryAfterMs = 0, level = 0, final = 0] = reply;
-      if (status === 2) return { kind: 'BLOCKED', retryAfterMs };
-      if (status === 1) {
-        return { kind: 'VIOLATION', retryAfterMs, attemptCount: level, finalStage: final === 1 };
+      if (res.status === 'ALLOWED') {
+        return { kind: 'ALLOWED', allowed: res.allowed };
       }
-      return { kind: 'ALLOWED', allowed };
+
+      const retryAfterMs = res.retryAfterSeconds * MS_PER_SECOND;
+      if (res.alreadyBlocked) {
+        return { kind: 'BLOCKED', retryAfterMs };
+      }
+
+      if (res.isFinalStage) {
+        try {
+          await c.set(keys.notice, `pending:${res.level}`, 'PX', retryAfterMs);
+          await c.set(keys.noticeLock, '1', 'PX', SOURCE_RATE_LIMIT.noticeLockMs);
+        } catch (err) {
+          logger.warn({ err }, 'Could not persist pending webhook block notice');
+        }
+      }
+
+      return {
+        kind: 'VIOLATION',
+        retryAfterMs,
+        attemptCount: res.level,
+        finalStage: res.isFinalStage,
+      };
     },
 
     async claimPendingNotice(alertSourceId) {
