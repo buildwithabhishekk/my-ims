@@ -1,20 +1,26 @@
-import crypto from "node:crypto";
-import { getEncoding } from "js-tiktoken";
-import type { ChunkDraft, ParsedDocument } from "./knowledge.types.js"
+import crypto from 'node:crypto';
+import { getEncoding } from 'js-tiktoken';
+import {
+  CHUNK_MAX_ATOMIC_BLOCK_TOKENS,
+  CHUNK_OVERLAP_TOKENS,
+  CHUNK_TARGET_MAX_TOKENS,
+  CHUNK_TARGET_MIN_TOKENS,
+  MAX_CHUNKS_PER_DOC,
+} from './knowledge.constants.js';
+import type { ChunkDraft, ParsedDocument } from './knowledge.types.js';
 
-const encoder = getEncoding("cl100k_base");
+const encoder = getEncoding('cl100k_base');
 
-const TARGET_MIN_TOKENS = 400;
-const TARGET_MAX_TOKENS = 450;
-const OVERLAP_TOKENS = 50;
-const MAX_ATOMIC_BLOCK_TOKENS = 650; // Keeps CLI/SQL mitigation snippets intact
-const MAX_CHUNKS_PER_DOC = 150;
+const TARGET_MIN_TOKENS = CHUNK_TARGET_MIN_TOKENS;
+const TARGET_MAX_TOKENS = CHUNK_TARGET_MAX_TOKENS;
+const OVERLAP_TOKENS = CHUNK_OVERLAP_TOKENS;
+const MAX_ATOMIC_BLOCK_TOKENS = CHUNK_MAX_ATOMIC_BLOCK_TOKENS;
 
 // Contextual metadata prepended to every chunk so isolated vectors retain service and source identity.
 export interface ChunkHeaderMeta {
-    serviceName: string; // e.g. "kridha-checkout" or "Shared"
-    sourceType: string;  // "RUNBOOK" | "SOP" | "ARCHITECTURE_DOC" | "POSTMORTEM"
-    title: string;
+  serviceName: string; // e.g. "kridha-checkout" or "Shared"
+  sourceType: string; // "RUNBOOK" | "SOP" | "ARCHITECTURE_DOC" | "POSTMORTEM"
+  title: string;
 }
 
 /**
@@ -23,7 +29,7 @@ export interface ChunkHeaderMeta {
  * - Side effects: None.
  */
 export function estimateTokens(text: string): number {
-    return encoder.encode(text).length;
+  return encoder.encode(text).length;
 }
 
 /**
@@ -32,7 +38,7 @@ export function estimateTokens(text: string): number {
  * - Side effects: None.
  */
 export function computeContentHash(content: string): string {
-    return crypto.createHash("sha256").update(content).digest("hex");
+  return crypto.createHash('sha256').update(content).digest('hex');
 }
 
 /**
@@ -41,42 +47,42 @@ export function computeContentHash(content: string): string {
  * - Side effects: None.
  */
 function splitAtomicBlocks(body: string): string[] {
-    const blocks: string[] = [];
-    const lines = body.split("\n");
-    let current: string[] = [];
-    let inFence = false;
+  const blocks: string[] = [];
+  const lines = body.split('\n');
+  let current: string[] = [];
+  let inFence = false;
 
-    const flush = () => {
-        const text = current.join("\n").trim();
-        if (text) blocks.push(text);
-        current = [];
-    };
+  const flush = () => {
+    const text = current.join('\n').trim();
+    if (text) blocks.push(text);
+    current = [];
+  };
 
-    for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith("```")) {
-            if (!inFence) {
-                flush();
-                inFence = true;
-                current.push(line);
-            } else {
-                current.push(line);
-                inFence = false;
-                flush();
-            }
-            continue;
-        }
-
-        if (!inFence && trimmed === "") {
-            flush();
-            continue;
-        }
-
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      if (!inFence) {
+        flush();
+        inFence = true;
         current.push(line);
+      } else {
+        current.push(line);
+        inFence = false;
+        flush();
+      }
+      continue;
     }
 
-    flush();
-    return blocks;
+    if (!inFence && trimmed === '') {
+      flush();
+      continue;
+    }
+
+    current.push(line);
+  }
+
+  flush();
+  return blocks;
 }
 
 /**
@@ -85,29 +91,29 @@ function splitAtomicBlocks(body: string): string[] {
  * - Side effects: None.
  */
 function splitOversizedText(text: string, maxTokens: number): string[] {
-    const sentences = text.split(/(?<=[.!?])\s+/);
-    const parts: string[] = [];
-    let acc = "";
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  const parts: string[] = [];
+  let acc = '';
 
-    for (const sentence of sentences) {
-        const candidate = acc ? `${acc} ${sentence}` : sentence;
-        if (estimateTokens(candidate) <= maxTokens) {
-            acc = candidate;
-        } else {
-            if (acc) parts.push(acc);
-            if (estimateTokens(sentence) <= maxTokens) {
-                acc = sentence;
-            } else {
-                const tokens = encoder.encode(sentence);
-                for (let i = 0; i < tokens.length; i += maxTokens) {
-                    parts.push(encoder.decode(tokens.slice(i, i + maxTokens)));
-                }
-                acc = "";
-            }
+  for (const sentence of sentences) {
+    const candidate = acc ? `${acc} ${sentence}` : sentence;
+    if (estimateTokens(candidate) <= maxTokens) {
+      acc = candidate;
+    } else {
+      if (acc) parts.push(acc);
+      if (estimateTokens(sentence) <= maxTokens) {
+        acc = sentence;
+      } else {
+        const tokens = encoder.encode(sentence);
+        for (let i = 0; i < tokens.length; i += maxTokens) {
+          parts.push(encoder.decode(tokens.slice(i, i + maxTokens)));
         }
+        acc = '';
+      }
     }
-    if (acc) parts.push(acc);
-    return parts;
+  }
+  if (acc) parts.push(acc);
+  return parts;
 }
 
 /**
@@ -116,9 +122,9 @@ function splitOversizedText(text: string, maxTokens: number): string[] {
  * - Side effects: None.
  */
 function getOverlapTail(text: string, overlapTokens: number): string {
-    const tokens = encoder.encode(text);
-    if (tokens.length <= overlapTokens) return text;
-    return encoder.decode(tokens.slice(tokens.length - overlapTokens)).trim();
+  const tokens = encoder.encode(text);
+  if (tokens.length <= overlapTokens) return text;
+  return encoder.decode(tokens.slice(tokens.length - overlapTokens)).trim();
 }
 
 /**
@@ -128,78 +134,75 @@ function getOverlapTail(text: string, overlapTokens: number): string {
  * - Side effects: None (throws `MAX_CHUNKS_EXCEEDED` if a document exceeds 150 chunks).
  */
 export function chunkDocument(doc: ParsedDocument, meta: ChunkHeaderMeta): ChunkDraft[] {
-    const chunks: ChunkDraft[] = [];
+  const chunks: ChunkDraft[] = [];
 
-    for (const section of doc.sections) {
-        const header = `[Service: ${meta.serviceName} | Source: ${meta.sourceType} | Doc: ${meta.title} | Section: ${section.sectionTitle}]`;
-        const headerTokens = estimateTokens(`${header}\n\n`);
-        const bodyBudgetMax = Math.max(150, TARGET_MAX_TOKENS - headerTokens);
-        const bodyBudgetMin = Math.max(100, TARGET_MIN_TOKENS - headerTokens);
+  for (const section of doc.sections) {
+    const header = `[Service: ${meta.serviceName} | Source: ${meta.sourceType} | Doc: ${meta.title} | Section: ${section.sectionTitle}]`;
+    const headerTokens = estimateTokens(`${header}\n\n`);
+    const bodyBudgetMax = Math.max(150, TARGET_MAX_TOKENS - headerTokens);
+    const bodyBudgetMin = Math.max(100, TARGET_MIN_TOKENS - headerTokens);
 
-        const rawBlocks = splitAtomicBlocks(section.body);
-        const normalizedBlocks: string[] = [];
+    const rawBlocks = splitAtomicBlocks(section.body);
+    const normalizedBlocks: string[] = [];
 
-        for (const block of rawBlocks) {
-            const isFence = block.startsWith("```") && block.endsWith("```");
-            const tok = estimateTokens(block);
-            if (isFence && tok <= MAX_ATOMIC_BLOCK_TOKENS) {
-                normalizedBlocks.push(block);
-            } else if (tok > bodyBudgetMax) {
-                normalizedBlocks.push(...splitOversizedText(block, bodyBudgetMax));
-            } else {
-                normalizedBlocks.push(block);
-            }
-        }
-
-        let acc = "";
-
-        const emitChunk = (bodyText: string) => {
-            const trimmed = bodyText.trim();
-            if (!trimmed) return;
-            if (chunks.length >= MAX_CHUNKS_PER_DOC) {
-                throw new Error(`MAX_CHUNKS_EXCEEDED: Document exceeds ${MAX_CHUNKS_PER_DOC} chunk cap`);
-            }
-            const fullContent = `${header}\n\n${trimmed}`;
-            chunks.push({
-                chunkIndex: chunks.length,
-                sectionTitle: section.sectionTitle,
-                content: fullContent,
-                contentHash: computeContentHash(fullContent),
-                tokenCount: estimateTokens(fullContent),
-            });
-        };
-
-        for (const block of normalizedBlocks) {
-            if (!acc) {
-                acc = block;
-                continue;
-            }
-
-            const combined = `${acc}\n\n${block}`;
-            const combinedTokens = estimateTokens(combined);
-
-            if (combinedTokens <= bodyBudgetMax) {
-                acc = combined;
-            } else {
-                emitChunk(acc);
-                const overlap = getOverlapTail(acc, OVERLAP_TOKENS);
-                const withOverlap = overlap ? `${overlap}\n\n${block}` : block;
-                acc =
-                    estimateTokens(withOverlap) <= MAX_ATOMIC_BLOCK_TOKENS
-                        ? withOverlap
-                        : block;
-            }
-
-            if (estimateTokens(acc) >= bodyBudgetMin && estimateTokens(acc) >= bodyBudgetMax) {
-                emitChunk(acc);
-                acc = "";
-            }
-        }
-
-        if (acc) {
-            emitChunk(acc);
-        }
+    for (const block of rawBlocks) {
+      const isFence = block.startsWith('```') && block.endsWith('```');
+      const tok = estimateTokens(block);
+      if (isFence && tok <= MAX_ATOMIC_BLOCK_TOKENS) {
+        normalizedBlocks.push(block);
+      } else if (tok > bodyBudgetMax) {
+        normalizedBlocks.push(...splitOversizedText(block, bodyBudgetMax));
+      } else {
+        normalizedBlocks.push(block);
+      }
     }
 
-    return chunks;
+    let acc = '';
+
+    const emitChunk = (bodyText: string) => {
+      const trimmed = bodyText.trim();
+      if (!trimmed) return;
+      if (chunks.length >= MAX_CHUNKS_PER_DOC) {
+        throw new Error(`MAX_CHUNKS_EXCEEDED: Document exceeds ${MAX_CHUNKS_PER_DOC} chunk cap`);
+      }
+      const fullContent = `${header}\n\n${trimmed}`;
+      chunks.push({
+        chunkIndex: chunks.length,
+        sectionTitle: section.sectionTitle,
+        content: fullContent,
+        contentHash: computeContentHash(fullContent),
+        tokenCount: estimateTokens(fullContent),
+      });
+    };
+
+    for (const block of normalizedBlocks) {
+      if (!acc) {
+        acc = block;
+        continue;
+      }
+
+      const combined = `${acc}\n\n${block}`;
+      const combinedTokens = estimateTokens(combined);
+
+      if (combinedTokens <= bodyBudgetMax) {
+        acc = combined;
+      } else {
+        emitChunk(acc);
+        const overlap = getOverlapTail(acc, OVERLAP_TOKENS);
+        const withOverlap = overlap ? `${overlap}\n\n${block}` : block;
+        acc = estimateTokens(withOverlap) <= MAX_ATOMIC_BLOCK_TOKENS ? withOverlap : block;
+      }
+
+      if (estimateTokens(acc) >= bodyBudgetMin && estimateTokens(acc) >= bodyBudgetMax) {
+        emitChunk(acc);
+        acc = '';
+      }
+    }
+
+    if (acc) {
+      emitChunk(acc);
+    }
+  }
+
+  return chunks;
 }

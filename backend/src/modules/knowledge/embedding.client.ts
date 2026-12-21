@@ -1,9 +1,15 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI } from '@google/genai';
+import {
+  DEFAULT_EMBEDDING_DIM,
+  DEFAULT_EMBEDDING_MODEL,
+  EMBEDDING_BATCH_SIZE,
+  EMBEDDING_MAX_RETRIES,
+} from './knowledge.constants.js';
 
-const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL ?? "gemini-embedding-001";
-const EMBEDDING_DIM = Number(process.env.GEMINI_EMBEDDING_DIM ?? 768);
-const BATCH_SIZE = 20;
-const MAX_RETRIES = 4;
+const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL ?? DEFAULT_EMBEDDING_MODEL;
+const EMBEDDING_DIM = Number(process.env.GEMINI_EMBEDDING_DIM ?? DEFAULT_EMBEDDING_DIM);
+const BATCH_SIZE = EMBEDDING_BATCH_SIZE;
+const MAX_RETRIES = EMBEDDING_MAX_RETRIES;
 
 let genaiClient: GoogleGenAI | null = null;
 
@@ -13,12 +19,12 @@ let genaiClient: GoogleGenAI | null = null;
  * - Side effects: Caches the SDK client instance in module memory.
  */
 function getGenAiClient(): GoogleGenAI {
-    if (!genaiClient) {
-        const apiKey = process.env.GEMINI_API_KEY;
-        if (!apiKey) throw new Error("GEMINI_API_KEY is not configured");
-        genaiClient = new GoogleGenAI({ apiKey });
-    }
-    return genaiClient;
+  if (!genaiClient) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) throw new Error('GEMINI_API_KEY is not configured');
+    genaiClient = new GoogleGenAI({ apiKey });
+  }
+  return genaiClient;
 }
 
 /**
@@ -28,13 +34,13 @@ function getGenAiClient(): GoogleGenAI {
  * - Side effects: None (returns a new normalized array).
  */
 export function l2Normalize(values: number[]): number[] {
-    let sumSq = 0;
-    for (let i = 0; i < values.length; i++) {
-        sumSq += values[i]! * values[i]!;
-    }
-    const norm = Math.sqrt(sumSq);
-    if (norm === 0) return values;
-    return values.map((v) => v / norm);
+  let sumSq = 0;
+  for (let i = 0; i < values.length; i++) {
+    sumSq += values[i]! * values[i]!;
+  }
+  const norm = Math.sqrt(sumSq);
+  if (norm === 0) return values;
+  return values.map((v) => v / norm);
 }
 
 /**
@@ -43,7 +49,7 @@ export function l2Normalize(values: number[]): number[] {
  * - Side effects: None.
  */
 export function toPgVectorLiteral(values: number[]): string {
-    return `[${values.join(",")}]`;
+  return `[${values.join(',')}]`;
 }
 
 /**
@@ -52,20 +58,20 @@ export function toPgVectorLiteral(values: number[]): string {
  * - Side effects: Sleeps between retry attempts.
  */
 async function withBackoff<T>(fn: () => Promise<T>): Promise<T> {
-    let lastErr: unknown;
-    for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-        try {
-            return await fn();
-        } catch (err: unknown) {
-            lastErr = err;
-            const status = (err as { status?: number })?.status;
-            const retryable = status === 429 || (status !== undefined && status >= 500);
-            if (!retryable || attempt === MAX_RETRIES - 1) throw err;
-            const delayMs = 400 * 2 ** attempt + Math.floor(Math.random() * 250);
-            await new Promise((r) => setTimeout(r, delayMs));
-        }
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      lastErr = err;
+      const status = (err as { status?: number })?.status;
+      const retryable = status === 429 || (status !== undefined && status >= 500);
+      if (!retryable || attempt === MAX_RETRIES - 1) throw err;
+      const delayMs = 400 * 2 ** attempt + Math.floor(Math.random() * 250);
+      await new Promise((r) => setTimeout(r, delayMs));
     }
-    throw lastErr;
+  }
+  throw lastErr;
 }
 
 /**
@@ -74,62 +80,62 @@ async function withBackoff<T>(fn: () => Promise<T>): Promise<T> {
  * - Side effects: Makes external HTTP requests to the Gemini Embedding API (billable tokens).
  */
 export async function embedDocuments(texts: string[]): Promise<number[][]> {
-    if (texts.length === 0) return [];
-    const ai = getGenAiClient();
-    const vectors: number[][] = [];
+  if (texts.length === 0) return [];
+  const ai = getGenAiClient();
+  const vectors: number[][] = [];
 
-    for (let i = 0; i < texts.length; i += BATCH_SIZE) {
-        const batch = texts.slice(i, i + BATCH_SIZE);
-        const response = await withBackoff(() =>
-            ai.models.embedContent({
-                model: EMBEDDING_MODEL,
-                contents: batch,
-                config: {
-                    taskType: "RETRIEVAL_DOCUMENT",
-                    outputDimensionality: EMBEDDING_DIM,
-                },
-            }),
-        );
+  for (let i = 0; i < texts.length; i += BATCH_SIZE) {
+    const batch = texts.slice(i, i + BATCH_SIZE);
+    const response = await withBackoff(() =>
+      ai.models.embedContent({
+        model: EMBEDDING_MODEL,
+        contents: batch,
+        config: {
+          taskType: 'RETRIEVAL_DOCUMENT',
+          outputDimensionality: EMBEDDING_DIM,
+        },
+      }),
+    );
 
-        const embeddings = response.embeddings ?? [];
-        if (embeddings.length !== batch.length) {
-            throw new Error(
-                `Embedding count mismatch: expected ${batch.length}, received ${embeddings.length}`,
-            );
-        }
-
-        for (const emb of embeddings) {
-            if (!emb.values || emb.values.length !== EMBEDDING_DIM) {
-                throw new Error(`Invalid embedding dimension: expected ${EMBEDDING_DIM}`);
-            }
-            vectors.push(l2Normalize(emb.values));
-        }
+    const embeddings = response.embeddings ?? [];
+    if (embeddings.length !== batch.length) {
+      throw new Error(
+        `Embedding count mismatch: expected ${batch.length}, received ${embeddings.length}`,
+      );
     }
 
-    return vectors;
+    for (const emb of embeddings) {
+      if (!emb.values || emb.values.length !== EMBEDDING_DIM) {
+        throw new Error(`Invalid embedding dimension: expected ${EMBEDDING_DIM}`);
+      }
+      vectors.push(l2Normalize(emb.values));
+    }
+  }
+
+  return vectors;
 }
 
 /**
  * Generates a single L2-normalized 768-dim embedding for an online search query string.
  * - Uses `taskType: "RETRIEVAL_QUERY"` to match asymmetric query-to-document retrieval scoring.
- * - Side effects: Makes one external HTTP request to the Gemini Embedding API (cached in Redis by Phase 2).
+ * - Side effects: Makes one external HTTP request to the Gemini Embedding API (cached in Redis).
  */
 export async function embedQuery(query: string): Promise<number[]> {
-    const ai = getGenAiClient();
-    const response = await withBackoff(() =>
-        ai.models.embedContent({
-            model: EMBEDDING_MODEL,
-            contents: query,
-            config: {
-                taskType: "RETRIEVAL_QUERY",
-                outputDimensionality: EMBEDDING_DIM,
-            },
-        }),
-    );
+  const ai = getGenAiClient();
+  const response = await withBackoff(() =>
+    ai.models.embedContent({
+      model: EMBEDDING_MODEL,
+      contents: query,
+      config: {
+        taskType: 'RETRIEVAL_QUERY',
+        outputDimensionality: EMBEDDING_DIM,
+      },
+    }),
+  );
 
-    const values = response.embeddings?.[0]?.values;
-    if (!values || values.length !== EMBEDDING_DIM) {
-        throw new Error(`Invalid query embedding dimension: expected ${EMBEDDING_DIM}`);
-    }
-    return l2Normalize(values);
+  const values = response.embeddings?.[0]?.values;
+  if (!values || values.length !== EMBEDDING_DIM) {
+    throw new Error(`Invalid query embedding dimension: expected ${EMBEDDING_DIM}`);
+  }
+  return l2Normalize(values);
 }

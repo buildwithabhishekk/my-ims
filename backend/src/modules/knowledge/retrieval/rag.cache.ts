@@ -1,27 +1,30 @@
 import crypto from 'node:crypto';
 import { getRedis } from '../../../infra/redis/redis.js';
 import { getKbVersion } from '../knowledge.cache.js';
+import {
+  QUERY_EMBEDDING_TTL_SECONDS,
+  SEARCH_RESULTS_TTL_SECONDS,
+} from '../knowledge.constants.js';
 import type { HybridChunkHit, HybridKbSearchInput } from './retrieval.types.js';
 
-export const QUERY_EMBEDDING_TTL_SECONDS = 24 * 60 * 60; // 24 hours
-export const SEARCH_RESULTS_TTL_SECONDS = 5 * 60;        // 5 minutes
+export { QUERY_EMBEDDING_TTL_SECONDS, SEARCH_RESULTS_TTL_SECONDS };
 
 // Minimal Redis command subset required by the 2-layer RAG cache (enables clean unit-test fakes).
 export interface RagRedisClient {
-    get(key: string): Promise<string | null>;
-    set(key: string, value: string, mode: 'EX', ttlSeconds: number): Promise<unknown>;
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, mode: 'EX', ttlSeconds: number): Promise<unknown>;
 }
 
-// Injectable collaborators for `rag.cache.ts` (defaults to the shared Redis client and Phase 1 version reader).
+// Injectable collaborators for `rag.cache.ts` (defaults to the shared Redis client and KB version reader).
 export interface RagCacheDeps {
-    redis: RagRedisClient;
-    getKbVersion: (serviceId: string | null) => Promise<string>;
+  redis: RagRedisClient;
+  getKbVersion: (serviceId: string | null) => Promise<string>;
 }
 
 // Captures both the service-specific and shared KB versions embedded inside a search cache key.
 export interface ResolvedKbVersions {
-    service: string;
-    shared: string;
+  service: string;
+  shared: string;
 }
 
 /**
@@ -30,10 +33,10 @@ export interface ResolvedKbVersions {
  * - Side effects: None unless lazily resolving the shared Redis singleton.
  */
 function resolveCacheDeps(deps?: Partial<RagCacheDeps>): RagCacheDeps {
-    return {
-        redis: deps?.redis ?? (getRedis() as unknown as RagRedisClient),
-        getKbVersion: deps?.getKbVersion ?? getKbVersion,
-    };
+  return {
+    redis: deps?.redis ?? (getRedis() as unknown as RagRedisClient),
+    getKbVersion: deps?.getKbVersion ?? getKbVersion,
+  };
 }
 
 /**
@@ -42,7 +45,7 @@ function resolveCacheDeps(deps?: Partial<RagCacheDeps>): RagCacheDeps {
  * - Side effects: None.
  */
 export function normalizeQueryText(raw: string): string {
-    return raw.trim().toLowerCase().replace(/\s+/g, ' ');
+  return raw.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
 /**
@@ -51,7 +54,7 @@ export function normalizeQueryText(raw: string): string {
  * - Side effects: None.
  */
 function sha256Hex(value: string): string {
-    return crypto.createHash('sha256').update(value).digest('hex');
+  return crypto.createHash('sha256').update(value).digest('hex');
 }
 
 /**
@@ -60,7 +63,7 @@ function sha256Hex(value: string): string {
  * - Side effects: None.
  */
 export function buildQueryEmbeddingCacheKey(normalizedQuery: string): string {
-    return `rag:qemb:v1:${sha256Hex(normalizedQuery)}`;
+  return `rag:qemb:v1:${sha256Hex(normalizedQuery)}`;
 }
 
 /**
@@ -71,26 +74,26 @@ export function buildQueryEmbeddingCacheKey(normalizedQuery: string): string {
  * - Side effects: None.
  */
 export function buildHybridSearchCacheKey(
-    input: HybridKbSearchInput,
-    versions: ResolvedKbVersions,
+  input: HybridKbSearchInput,
+  versions: ResolvedKbVersions,
 ): string {
-    const normalizedQuery = normalizeQueryText(input.query);
-    const scope = input.serviceId ?? 'shared';
-    const includeShared = input.includeShared ?? true;
-    const sortedTypes = input.sourceTypes ? [...input.sourceTypes].sort() : [];
-    const topK = input.topK ?? 8;
+  const normalizedQuery = normalizeQueryText(input.query);
+  const scope = input.serviceId ?? 'shared';
+  const includeShared = input.includeShared ?? true;
+  const sortedTypes = input.sourceTypes ? [...input.sourceTypes].sort() : [];
+  const topK = input.topK ?? 8;
 
-    const fingerprint = sha256Hex(
-        JSON.stringify({
-            q: normalizedQuery,
-            serviceId: input.serviceId,
-            includeShared,
-            sourceTypes: sortedTypes,
-            topK,
-        }),
-    );
+  const fingerprint = sha256Hex(
+    JSON.stringify({
+      q: normalizedQuery,
+      serviceId: input.serviceId,
+      includeShared,
+      sourceTypes: sortedTypes,
+      topK,
+    }),
+  );
 
-    return `rag:kb:v1:${scope}:sv${versions.service}:sh${versions.shared}:${fingerprint}`;
+  return `rag:kb:v1:${scope}:sv${versions.service}:sh${versions.shared}:${fingerprint}`;
 }
 
 /**
@@ -100,23 +103,20 @@ export function buildHybridSearchCacheKey(
  * - Side effects: Executes 1–2 Redis `GET` commands.
  */
 export async function readScopeKbVersions(
-    serviceId: string | null,
-    deps?: Partial<RagCacheDeps>,
+  serviceId: string | null,
+  deps?: Partial<RagCacheDeps>,
 ): Promise<ResolvedKbVersions> {
-    const d = resolveCacheDeps(deps);
-    try {
-        if (!serviceId) {
-            const shared = await d.getKbVersion(null);
-            return { service: '0', shared };
-        }
-        const [service, shared] = await Promise.all([
-            d.getKbVersion(serviceId),
-            d.getKbVersion(null),
-        ]);
-        return { service, shared };
-    } catch {
-        return { service: '1', shared: '1' };
+  const d = resolveCacheDeps(deps);
+  try {
+    if (!serviceId) {
+      const shared = await d.getKbVersion(null);
+      return { service: '0', shared };
     }
+    const [service, shared] = await Promise.all([d.getKbVersion(serviceId), d.getKbVersion(null)]);
+    return { service, shared };
+  } catch {
+    return { service: '1', shared: '1' };
+  }
 }
 
 /**
@@ -125,19 +125,19 @@ export async function readScopeKbVersions(
  * - Side effects: Executes one Redis `GET`.
  */
 export async function getCachedQueryEmbedding(
-    normalizedQuery: string,
-    deps?: Partial<RagCacheDeps>,
+  normalizedQuery: string,
+  deps?: Partial<RagCacheDeps>,
 ): Promise<number[] | null> {
-    const d = resolveCacheDeps(deps);
-    try {
-        const raw = await d.redis.get(buildQueryEmbeddingCacheKey(normalizedQuery));
-        if (!raw) return null;
-        const parsed: unknown = JSON.parse(raw);
-        if (!Array.isArray(parsed) || parsed.length === 0) return null;
-        return parsed as number[];
-    } catch {
-        return null;
-    }
+  const d = resolveCacheDeps(deps);
+  try {
+    const raw = await d.redis.get(buildQueryEmbeddingCacheKey(normalizedQuery));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    return parsed as number[];
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -147,21 +147,21 @@ export async function getCachedQueryEmbedding(
  * - Side effects: Executes one Redis `SET ... EX 86400`.
  */
 export async function setCachedQueryEmbedding(
-    normalizedQuery: string,
-    vector: number[],
-    deps?: Partial<RagCacheDeps>,
+  normalizedQuery: string,
+  vector: number[],
+  deps?: Partial<RagCacheDeps>,
 ): Promise<void> {
-    const d = resolveCacheDeps(deps);
-    try {
-        await d.redis.set(
-            buildQueryEmbeddingCacheKey(normalizedQuery),
-            JSON.stringify(vector),
-            'EX',
-            QUERY_EMBEDDING_TTL_SECONDS,
-        );
-    } catch {
-        // Fail open: cache write errors must never block incident investigation retrieval.
-    }
+  const d = resolveCacheDeps(deps);
+  try {
+    await d.redis.set(
+      buildQueryEmbeddingCacheKey(normalizedQuery),
+      JSON.stringify(vector),
+      'EX',
+      QUERY_EMBEDDING_TTL_SECONDS,
+    );
+  } catch {
+    // Fail open: cache write errors must never block incident investigation retrieval.
+  }
 }
 
 /**
@@ -170,19 +170,19 @@ export async function setCachedQueryEmbedding(
  * - Side effects: Executes one Redis `GET`.
  */
 export async function getCachedHybridSearchHits(
-    cacheKey: string,
-    deps?: Partial<RagCacheDeps>,
+  cacheKey: string,
+  deps?: Partial<RagCacheDeps>,
 ): Promise<HybridChunkHit[] | null> {
-    const d = resolveCacheDeps(deps);
-    try {
-        const raw = await d.redis.get(cacheKey);
-        if (!raw) return null;
-        const parsed: unknown = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return null;
-        return parsed as HybridChunkHit[];
-    } catch {
-        return null;
-    }
+  const d = resolveCacheDeps(deps);
+  try {
+    const raw = await d.redis.get(cacheKey);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return parsed as HybridChunkHit[];
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -192,19 +192,14 @@ export async function getCachedHybridSearchHits(
  * - Side effects: Executes one Redis `SET ... EX 300`.
  */
 export async function setCachedHybridSearchHits(
-    cacheKey: string,
-    hits: HybridChunkHit[],
-    deps?: Partial<RagCacheDeps>,
+  cacheKey: string,
+  hits: HybridChunkHit[],
+  deps?: Partial<RagCacheDeps>,
 ): Promise<void> {
-    const d = resolveCacheDeps(deps);
-    try {
-        await d.redis.set(
-            cacheKey,
-            JSON.stringify(hits),
-            'EX',
-            SEARCH_RESULTS_TTL_SECONDS,
-        );
-    } catch {
-        // Fail open: cache write errors must never block incident investigation retrieval.
-    }
+  const d = resolveCacheDeps(deps);
+  try {
+    await d.redis.set(cacheKey, JSON.stringify(hits), 'EX', SEARCH_RESULTS_TTL_SECONDS);
+  } catch {
+    // Fail open: cache write errors must never block incident investigation retrieval.
+  }
 }

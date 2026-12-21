@@ -1,63 +1,59 @@
 import type { KnowledgeSourceType } from '../../../generated/prisma/client.js';
 import type { Db } from '../transaction.js';
-import type {
-    ExactAlertHistoryHit,
-    HybridChunkHit,
-    PastIncidentHit,
-} from './retrieval.types.js';
+import type { ExactAlertHistoryHit, HybridChunkHit, PastIncidentHit } from './retrieval.types.js';
 
 // Tuning constants for Hybrid RRF retrieval, same-service preference, and relevance gating.
 export interface HybridRrfQueryParams {
-    queryText: string;
-    vectorLiteral: string;
-    serviceId: string | null;
-    includeShared: boolean;
-    sourceTypes: KnowledgeSourceType[] | null;
-    topK: number;
-    candidatePoolSize: number;
-    rrfK: number;
-    sameServiceBoost: number;
-    minCosineSimilarity: number;
-    minFtsRank: number;
+  queryText: string;
+  vectorLiteral: string;
+  serviceId: string | null;
+  includeShared: boolean;
+  sourceTypes: KnowledgeSourceType[] | null;
+  topK: number;
+  candidatePoolSize: number;
+  rrfK: number;
+  sameServiceBoost: number;
+  minCosineSimilarity: number;
+  minFtsRank: number;
 }
 
 // Parameters for the weighted PostgreSQL GIN full-text query over past resolved/closed incidents.
 export interface IncidentFtsQueryParams {
-    queryText: string;
-    serviceId: string | null;
-    excludeIncidentId: string | null;
-    topK: number;
-    minFtsRank: number;
+  queryText: string;
+  serviceId: string | null;
+  excludeIncidentId: string | null;
+  topK: number;
+  minFtsRank: number;
 }
 
 // Parameters for the B-Tree exact alert history lookup joined with parent incident outcomes.
 export interface AlertHistoryQueryParams {
-    serviceId: string | null;
-    fingerprint: string | null;
-    alertName: string | null;
-    excludeIncidentId: string | null;
-    limit: number;
+  serviceId: string | null;
+  fingerprint: string | null;
+  alertName: string | null;
+  excludeIncidentId: string | null;
+  limit: number;
 }
 
 // Raw row shape returned from Postgres before normalizing numeric/metadata fields into `HybridChunkHit`.
 interface RawHybridChunkRow {
-    chunkId: string;
-    documentId: string;
-    serviceId: string | null;
-    sourceType: string;
-    documentTitle: string;
-    sourceKey: string;
-    postmortemId: string | null;
-    chunkIndex: number;
-    sectionTitle: string;
-    content: string;
-    tokenCount: number;
-    metadata: unknown;
-    cosineSimilarity: number;
-    ftsRank: number;
-    denseRank: number | null;
-    lexicalRank: number | null;
-    rrfScore: number;
+  chunkId: string;
+  documentId: string;
+  serviceId: string | null;
+  sourceType: string;
+  documentTitle: string;
+  sourceKey: string;
+  postmortemId: string | null;
+  chunkIndex: number;
+  sectionTitle: string;
+  content: string;
+  tokenCount: number;
+  metadata: unknown;
+  cosineSimilarity: number;
+  ftsRank: number;
+  denseRank: number | null;
+  lexicalRank: number | null;
+  rrfScore: number;
 }
 
 /**
@@ -68,8 +64,8 @@ interface RawHybridChunkRow {
  * - Side effects: Mutates transaction-local PostgreSQL planner GUCs (`SET LOCAL`).
  */
 export async function enableIterativeHnswScan(db: Db): Promise<void> {
-    await db.$executeRaw`SET LOCAL hnsw.iterative_scan = relaxed_order`;
-    await db.$executeRaw`SET LOCAL hnsw.max_scan_tuples = 20000`;
+  await db.$executeRaw`SET LOCAL hnsw.iterative_scan = relaxed_order`;
+  await db.$executeRaw`SET LOCAL hnsw.max_scan_tuples = 20000`;
 }
 
 /**
@@ -81,13 +77,13 @@ export async function enableIterativeHnswScan(db: Db): Promise<void> {
  * - Side effects: Executes one read-only SQL query against PostgreSQL.
  */
 export async function queryHybridKnowledgeChunks(
-    db: Db,
-    params: HybridRrfQueryParams,
+  db: Db,
+  params: HybridRrfQueryParams,
 ): Promise<HybridChunkHit[]> {
-    const sourceTypesParam =
-        params.sourceTypes && params.sourceTypes.length > 0 ? params.sourceTypes : null;
+  const sourceTypesParam =
+    params.sourceTypes && params.sourceTypes.length > 0 ? params.sourceTypes : null;
 
-    const rows = await db.$queryRaw<RawHybridChunkRow[]>`
+  const rows = await db.$queryRaw<RawHybridChunkRow[]>`
     WITH ts_query AS (
       SELECT websearch_to_tsquery('english', ${params.queryText}) AS q
     ),
@@ -196,28 +192,28 @@ export async function queryHybridKnowledgeChunks(
     LIMIT ${params.topK}
   `;
 
-    return rows.map((row) => ({
-        chunkId: row.chunkId,
-        documentId: row.documentId,
-        serviceId: row.serviceId,
-        sourceType: row.sourceType as KnowledgeSourceType,
-        documentTitle: row.documentTitle,
-        sourceKey: row.sourceKey,
-        postmortemId: row.postmortemId,
-        chunkIndex: Number(row.chunkIndex),
-        sectionTitle: row.sectionTitle,
-        content: row.content,
-        tokenCount: Number(row.tokenCount),
-        metadata:
-            typeof row.metadata === 'object' && row.metadata !== null && !Array.isArray(row.metadata)
-                ? (row.metadata as Record<string, unknown>)
-                : {},
-        cosineSimilarity: Number(row.cosineSimilarity),
-        ftsRank: Number(row.ftsRank),
-        denseRank: row.denseRank === null ? null : Number(row.denseRank),
-        lexicalRank: row.lexicalRank === null ? null : Number(row.lexicalRank),
-        rrfScore: Number(row.rrfScore),
-    }));
+  return rows.map((row) => ({
+    chunkId: row.chunkId,
+    documentId: row.documentId,
+    serviceId: row.serviceId,
+    sourceType: row.sourceType as KnowledgeSourceType,
+    documentTitle: row.documentTitle,
+    sourceKey: row.sourceKey,
+    postmortemId: row.postmortemId,
+    chunkIndex: Number(row.chunkIndex),
+    sectionTitle: row.sectionTitle,
+    content: row.content,
+    tokenCount: Number(row.tokenCount),
+    metadata:
+      typeof row.metadata === 'object' && row.metadata !== null && !Array.isArray(row.metadata)
+        ? (row.metadata as Record<string, unknown>)
+        : {},
+    cosineSimilarity: Number(row.cosineSimilarity),
+    ftsRank: Number(row.ftsRank),
+    denseRank: row.denseRank === null ? null : Number(row.denseRank),
+    lexicalRank: row.lexicalRank === null ? null : Number(row.lexicalRank),
+    rrfScore: Number(row.rrfScore),
+  }));
 }
 
 /**
@@ -227,10 +223,10 @@ export async function queryHybridKnowledgeChunks(
  * - Side effects: Executes one read-only SQL query using `idx_incident_search_gin`.
  */
 export async function queryPastIncidentsFts(
-    db: Db,
-    params: IncidentFtsQueryParams,
+  db: Db,
+  params: IncidentFtsQueryParams,
 ): Promise<PastIncidentHit[]> {
-    const rows = await db.$queryRaw<PastIncidentHit[]>`
+  const rows = await db.$queryRaw<PastIncidentHit[]>`
     WITH ts_query AS (
       SELECT websearch_to_tsquery('english', ${params.queryText}) AS q
     )
@@ -259,10 +255,10 @@ export async function queryPastIncidentsFts(
     LIMIT ${params.topK}
   `;
 
-    return rows.map((row) => ({
-        ...row,
-        ftsRank: Number(row.ftsRank),
-    }));
+  return rows.map((row) => ({
+    ...row,
+    ftsRank: Number(row.ftsRank),
+  }));
 }
 
 /**

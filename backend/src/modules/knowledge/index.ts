@@ -1,22 +1,16 @@
 import { getPrisma } from '../../infra/db/prisma.js';
-import {
-    findReviewedPostmortemIds,
-    getKnowledgeIndexStats,
-} from './knowledge.repository.js';
-import {
-    syncReviewedPostmortem,
-    type PostmortemSyncResult,
-} from './knowledge.sync.service.js';
+import { findReviewedPostmortemIds, getKnowledgeIndexStats } from './knowledge.repository.js';
+import { syncReviewedPostmortem, type PostmortemSyncResult } from './knowledge.sync.service.js';
 
 export { createKnowledgeSyncProcessor } from './knowledge.processor.js';
 export {
-    deleteKnowledgeDocument,
-    reconcileAllStorageDocuments,
-    syncReviewedPostmortem,
-    syncStorageDocument,
-    type PostmortemSyncResult,
-    type ReconcileSummary,
-    type StorageSyncResult,
+  deleteKnowledgeDocument,
+  reconcileAllStorageDocuments,
+  syncReviewedPostmortem,
+  syncStorageDocument,
+  type PostmortemSyncResult,
+  type ReconcileSummary,
+  type StorageSyncResult,
 } from './knowledge.sync.service.js';
 export { bumpKbVersion, getKbVersion } from './knowledge.cache.js';
 
@@ -26,12 +20,12 @@ export { bumpKbVersion, getKbVersion } from './knowledge.cache.js';
  * - Side effects: Reads Postgres, embeds only missing chunk hashes via Gemini, writes Postgres, bumps Redis `kb:ver`.
  */
 export async function syncAllReviewedPostmortems(): Promise<PostmortemSyncResult[]> {
-    const reviewed = await findReviewedPostmortemIds(getPrisma());
-    const results: PostmortemSyncResult[] = [];
-    for (const pm of reviewed) {
-        results.push(await syncReviewedPostmortem(pm.id));
-    }
-    return results;
+  const reviewed = await findReviewedPostmortemIds(getPrisma());
+  const results: PostmortemSyncResult[] = [];
+  for (const pm of reviewed) {
+    results.push(await syncReviewedPostmortem(pm.id));
+  }
+  return results;
 }
 
 /**
@@ -40,26 +34,26 @@ export async function syncAllReviewedPostmortems(): Promise<PostmortemSyncResult
  * - Side effects: Executes one read-only aggregate SQL query on PostgreSQL.
  */
 export async function getKnowledgeHealthStats() {
-    const stats = await getKnowledgeIndexStats(getPrisma());
-    return {
-        docs: Number(stats.docs),
-        chunks: Number(stats.chunks),
-        embedded: Number(stats.embedded),
-        fts: Number(stats.fts),
-    };
+  const stats = await getKnowledgeIndexStats(getPrisma());
+  return {
+    docs: Number(stats.docs),
+    chunks: Number(stats.chunks),
+    embedded: Number(stats.embedded),
+    fts: Number(stats.fts),
+  };
 }
 
 export {
-    findExactAlertHistory,
-    searchKnowledgeBase,
-    searchPastIncidents,
+  findExactAlertHistory,
+  searchKnowledgeBase,
+  searchPastIncidents,
 } from './retrieval/retrieval.service.js';
 export type {
-    ExactAlertHistoryHit,
-    ExactAlertHistoryInput,
-    HybridChunkHit,
-    HybridKbSearchInput,
-    HybridKbSearchResponse,
-    PastIncidentHit,
-    PastIncidentSearchInput,
+  ExactAlertHistoryHit,
+  ExactAlertHistoryInput,
+  HybridChunkHit,
+  HybridKbSearchInput,
+  HybridKbSearchResponse,
+  PastIncidentHit,
+  PastIncidentSearchInput,
 } from './retrieval/retrieval.types.js';

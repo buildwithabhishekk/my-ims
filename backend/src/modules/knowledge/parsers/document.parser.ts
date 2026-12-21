@@ -1,26 +1,25 @@
-import mammoth from "mammoth";
-import * as pdfParsePkg from "pdf-parse";
-import type { ParsedDocument, ParsedSection, SupportedDocExt } from "../knowledge.types.js";
-
-const MIN_EXTRACTED_CHARS = 80;
+import mammoth from 'mammoth';
+import * as pdfParsePkg from 'pdf-parse';
+import { MIN_EXTRACTED_CHARS } from '../knowledge.constants.js';
+import type { ParsedDocument, ParsedSection, SupportedDocExt } from '../knowledge.types.js';
 
 // Subset of Prisma Postmortem + Incident fields needed to deterministically serialize a reviewed postmortem.
 export interface PostmortemSerializeInput {
+  id: string;
+  summary: string | null;
+  impact: string | null;
+  rootCause: string | null;
+  factors: string | null;
+  resolution: string | null;
+  correctiveActions: string | null;
+  preventiveActions: string | null;
+  MTTR: number | null;
+  incident: {
     id: string;
-    summary: string | null;
-    impact: string | null;
-    rootCause: string | null;
-    factors: string | null;
-    resolution: string | null;
-    correctiveActions: string | null;
-    preventiveActions: string | null;
-    MTTR: number | null;
-    incident: {
-        id: string;
-        title: string;
-        severity: string;
-        resolutionSummary: string | null;
-    };
+    title: string;
+    severity: string;
+    resolutionSummary: string | null;
+  };
 }
 
 /**
@@ -29,19 +28,19 @@ export interface PostmortemSerializeInput {
  * - Side effects: None (pure string transformation).
  */
 export function stripNoiseLines(raw: string): string {
-    return raw
-        .replace(/\r\n/g, "\n")
-        .split("\n")
-        .filter((line) => {
-            const trimmed = line.trim();
-            if (/^page\s+\d+(\s+of\s+\d+)?$/i.test(trimmed)) return false;
-            if (/^\d+\s*\/\s*\d+$/.test(trimmed)) return false;
-            if (/^confidential\s*[|•-]?\s*internal/i.test(trimmed)) return false;
-            return true;
-        })
-        .join("\n")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
+  return raw
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((line) => {
+      const trimmed = line.trim();
+      if (/^page\s+\d+(\s+of\s+\d+)?$/i.test(trimmed)) return false;
+      if (/^\d+\s*\/\s*\d+$/.test(trimmed)) return false;
+      if (/^confidential\s*[|•-]?\s*internal/i.test(trimmed)) return false;
+      return true;
+    })
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 /**
@@ -51,51 +50,51 @@ export function stripNoiseLines(raw: string): string {
  * - Side effects: None.
  */
 export function splitMarkdownToSections(markdown: string, fallbackTitle: string): ParsedDocument {
-    const lines = markdown.split("\n");
-    const sections: ParsedSection[] = [];
+  const lines = markdown.split('\n');
+  const sections: ParsedSection[] = [];
 
-    let docTitle = fallbackTitle;
-    let currentTitle = "Overview";
-    let currentLines: string[] = [];
-    let inCodeFence = false;
+  let docTitle = fallbackTitle;
+  let currentTitle = 'Overview';
+  let currentLines: string[] = [];
+  let inCodeFence = false;
 
-    const flush = () => {
-        const body = currentLines.join("\n").trim();
-        if (body.length > 0) {
-            sections.push({ sectionTitle: currentTitle, body });
-        }
-        currentLines = [];
-    };
+  const flush = () => {
+    const body = currentLines.join('\n').trim();
+    if (body.length > 0) {
+      sections.push({ sectionTitle: currentTitle, body });
+    }
+    currentLines = [];
+  };
 
-    for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith("```")) {
-            inCodeFence = !inCodeFence;
-            currentLines.push(line);
-            continue;
-        }
-
-        if (!inCodeFence) {
-            const headingMatch = /^(#{1,3})\s+(.+?)\s*#*$/.exec(trimmed);
-            if (headingMatch) {
-                const level = headingMatch[1]!.length;
-                const headingText = headingMatch[2]!.trim();
-                if (level === 1 && docTitle === fallbackTitle) {
-                    docTitle = headingText;
-                }
-                flush();
-                currentTitle = headingText;
-                continue;
-            }
-        }
-
-        currentLines.push(line);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      currentLines.push(line);
+      continue;
     }
 
-    flush();
+    if (!inCodeFence) {
+      const headingMatch = /^(#{1,3})\s+(.+?)\s*#*$/.exec(trimmed);
+      if (headingMatch) {
+        const level = headingMatch[1]!.length;
+        const headingText = headingMatch[2]!.trim();
+        if (level === 1 && docTitle === fallbackTitle) {
+          docTitle = headingText;
+        }
+        flush();
+        currentTitle = headingText;
+        continue;
+      }
+    }
 
-    const totalChars = sections.reduce((sum, s) => sum + s.body.length, 0);
-    return { title: docTitle, sections, totalChars };
+    currentLines.push(line);
+  }
+
+  flush();
+
+  const totalChars = sections.reduce((sum, s) => sum + s.body.length, 0);
+  return { title: docTitle, sections, totalChars };
 }
 
 /**
@@ -104,21 +103,21 @@ export function splitMarkdownToSections(markdown: string, fallbackTitle: string)
  * - Side effects: None.
  */
 function htmlToSimpleMarkdown(html: string): string {
-    return html
-        .replace(/<h1[^>]*>(.*?)<\/h1>/gi, "\n# $1\n")
-        .replace(/<h2[^>]*>(.*?)<\/h2>/gi, "\n## $1\n")
-        .replace(/<h3[^>]*>(.*?)<\/h3>/gi, "\n### $1\n")
-        .replace(/<pre[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>/gi, "\n```\n$1\n```\n")
-        .replace(/<code[^>]*>(.*?)<\/code>/gi, "`$1`")
-        .replace(/<li[^>]*>(.*?)<\/li>/gi, "- $1\n")
-        .replace(/<\/(p|div|tr|ul|ol)>/gi, "\n\n")
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<[^>]+>/g, "")
-        .replace(/&amp;/g, "&")
-        .replace(/&lt;/g, "<")
-        .replace(/&gt;/g, ">")
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'");
+  return html
+    .replace(/<h1[^>]*>(.*?)<\/h1>/gi, '\n# $1\n')
+    .replace(/<h2[^>]*>(.*?)<\/h2>/gi, '\n## $1\n')
+    .replace(/<h3[^>]*>(.*?)<\/h3>/gi, '\n### $1\n')
+    .replace(/<pre[^>]*><code[^>]*>([\s\S]*?)<\/code><\/pre>/gi, '\n```\n$1\n```\n')
+    .replace(/<code[^>]*>(.*?)<\/code>/gi, '`$1`')
+    .replace(/<li[^>]*>(.*?)<\/li>/gi, '- $1\n')
+    .replace(/<\/(p|div|tr|ul|ol)>/gi, '\n\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
 }
 
 /**
@@ -127,25 +126,27 @@ function htmlToSimpleMarkdown(html: string): string {
  * - Side effects: CPU-bound PDF text-layer decoding in memory.
  */
 async function extractPdfText(buffer: Buffer): Promise<string> {
-    const mod = pdfParsePkg as unknown as {
-        default?: (buf: Buffer) => Promise<{ text: string }>;
-        PDFParse?: new (opts: { data: Buffer }) => { getText(): Promise<{ text: string }> };
-    };
+  const mod = pdfParsePkg as unknown as {
+    default?: (buf: Buffer) => Promise<{ text: string }>;
+    PDFParse?: new (opts: { data: Buffer }) => { getText(): Promise<{ text: string }> };
+  };
 
-    if (typeof mod.default === "function") {
-        const parsed = await mod.default(buffer);
-        return parsed.text ?? "";
-    }
-    if (typeof mod.PDFParse === "function") {
-        const parser = new mod.PDFParse({ data: buffer });
-        const parsed = await parser.getText();
-        return parsed.text ?? "";
-    }
-    if (typeof pdfParsePkg === "function") {
-        const parsed = await (pdfParsePkg as unknown as (b: Buffer) => Promise<{ text: string }>)(buffer);
-        return parsed.text ?? "";
-    }
-    throw new Error("Unsupported pdf-parse export shape");
+  if (typeof mod.default === 'function') {
+    const parsed = await mod.default(buffer);
+    return parsed.text ?? '';
+  }
+  if (typeof mod.PDFParse === 'function') {
+    const parser = new mod.PDFParse({ data: buffer });
+    const parsed = await parser.getText();
+    return parsed.text ?? '';
+  }
+  if (typeof pdfParsePkg === 'function') {
+    const parsed = await (pdfParsePkg as unknown as (b: Buffer) => Promise<{ text: string }>)(
+      buffer,
+    );
+    return parsed.text ?? '';
+  }
+  throw new Error('Unsupported pdf-parse export shape');
 }
 
 /**
@@ -154,19 +155,19 @@ async function extractPdfText(buffer: Buffer): Promise<string> {
  * - Side effects: None.
  */
 function promotePdfHeadings(text: string): string {
-    return text
-        .split("\n")
-        .map((line) => {
-            const t = line.trim();
-            if (/^(\d+(\.\d+)*\.?\s+)[A-Z][A-Za-z0-9\s/&-]{3,70}$/.test(t)) {
-                return `## ${t}`;
-            }
-            if (/^[A-Z][A-Z0-9\s/&-]{4,60}$/.test(t) && !t.includes("  ")) {
-                return `## ${t}`;
-            }
-            return line;
-        })
-        .join("\n");
+  return text
+    .split('\n')
+    .map((line) => {
+      const t = line.trim();
+      if (/^(\d+(\.\d+)*\.?\s+)[A-Z][A-Za-z0-9\s/&-]{3,70}$/.test(t)) {
+        return `## ${t}`;
+      }
+      if (/^[A-Z][A-Z0-9\s/&-]{4,60}$/.test(t) && !t.includes('  ')) {
+        return `## ${t}`;
+      }
+      return line;
+    })
+    .join('\n');
 }
 
 /**
@@ -175,40 +176,42 @@ function promotePdfHeadings(text: string): string {
  * - Side effects: None beyond in-memory parsing (throws on discarded/unparseable documents).
  */
 export async function parseStorageBuffer(
-    buffer: Buffer,
-    ext: SupportedDocExt,
-    fallbackTitle: string,
+  buffer: Buffer,
+  ext: SupportedDocExt,
+  fallbackTitle: string,
 ): Promise<ParsedDocument> {
-    let markdown = "";
+  let markdown = '';
 
-    switch (ext) {
-        case ".md":
-        case ".txt": {
-            markdown = stripNoiseLines(buffer.toString("utf8"));
-            break;
-        }
-        case ".docx": {
-            const { value: html } = await mammoth.convertToHtml({ buffer });
-            markdown = stripNoiseLines(htmlToSimpleMarkdown(html));
-            break;
-        }
-        case ".pdf": {
-            const rawText = await extractPdfText(buffer);
-            const cleaned = stripNoiseLines(rawText);
-            if (cleaned.replace(/\s+/g, "").length < MIN_EXTRACTED_CHARS) {
-                throw new Error("NO_TEXT_EXTRACTED: PDF appears scanned or empty (OCR disabled)");
-            }
-            markdown = promotePdfHeadings(cleaned);
-            break;
-        }
+  switch (ext) {
+    case '.md':
+    case '.txt': {
+      markdown = stripNoiseLines(buffer.toString('utf8'));
+      break;
     }
-
-    const parsed = splitMarkdownToSections(markdown, fallbackTitle);
-    if (parsed.totalChars < MIN_EXTRACTED_CHARS || parsed.sections.length === 0) {
-        throw new Error(`DISCARDED_LOW_SIGNAL: Document has fewer than ${MIN_EXTRACTED_CHARS} usable characters`);
+    case '.docx': {
+      const { value: html } = await mammoth.convertToHtml({ buffer });
+      markdown = stripNoiseLines(htmlToSimpleMarkdown(html));
+      break;
     }
+    case '.pdf': {
+      const rawText = await extractPdfText(buffer);
+      const cleaned = stripNoiseLines(rawText);
+      if (cleaned.replace(/\s+/g, '').length < MIN_EXTRACTED_CHARS) {
+        throw new Error('NO_TEXT_EXTRACTED: PDF appears scanned or empty (OCR disabled)');
+      }
+      markdown = promotePdfHeadings(cleaned);
+      break;
+    }
+  }
 
-    return parsed;
+  const parsed = splitMarkdownToSections(markdown, fallbackTitle);
+  if (parsed.totalChars < MIN_EXTRACTED_CHARS || parsed.sections.length === 0) {
+    throw new Error(
+      `DISCARDED_LOW_SIGNAL: Document has fewer than ${MIN_EXTRACTED_CHARS} usable characters`,
+    );
+  }
+
+  return parsed;
 }
 
 /**
@@ -218,43 +221,43 @@ export async function parseStorageBuffer(
  * - Side effects: None.
  */
 export function serializeReviewedPostmortem(pm: PostmortemSerializeInput): ParsedDocument {
-    const sections: ParsedSection[] = [];
+  const sections: ParsedSection[] = [];
 
-    const pushIfPresent = (sectionTitle: string, parts: Array<string | null | undefined>) => {
-        const body = parts
-            .map((p) => p?.trim())
-            .filter((p): p is string => Boolean(p && p.length > 0))
-            .join("\n\n");
-        if (body) sections.push({ sectionTitle, body });
-    };
+  const pushIfPresent = (sectionTitle: string, parts: Array<string | null | undefined>) => {
+    const body = parts
+      .map((p) => p?.trim())
+      .filter((p): p is string => Boolean(p && p.length > 0))
+      .join('\n\n');
+    if (body) sections.push({ sectionTitle, body });
+  };
 
-    const labeled = (label: string, value: string | null | undefined): string | null => {
-        const trimmed = value?.trim();
-        return trimmed ? `${label}: ${trimmed}` : null;
-    };
+  const labeled = (label: string, value: string | null | undefined): string | null => {
+    const trimmed = value?.trim();
+    return trimmed ? `${label}: ${trimmed}` : null;
+  };
 
-    pushIfPresent('Summary & Impact', [
-        `Incident Title: ${pm.incident.title} (Severity: ${pm.incident.severity}${pm.MTTR ? `, MTTR: ${pm.MTTR} min` : ''})`,
-        pm.summary,
-        labeled('Impact', pm.impact),
-    ]);
-    pushIfPresent('Root Cause & Contributing Factors', [
-        labeled('Root Cause', pm.rootCause),
-        labeled('Contributing Factors', pm.factors),
-    ]);
-    pushIfPresent('Resolution', [
-        pm.resolution,
-        labeled('Incident Resolution Summary', pm.incident.resolutionSummary),
-    ]);
-    pushIfPresent('Corrective & Preventive Actions', [
-        labeled('Corrective Actions', pm.correctiveActions),
-        labeled('Preventive Actions', pm.preventiveActions),
-    ]);
+  pushIfPresent('Summary & Impact', [
+    `Incident Title: ${pm.incident.title} (Severity: ${pm.incident.severity}${pm.MTTR ? `, MTTR: ${pm.MTTR} min` : ''})`,
+    pm.summary,
+    labeled('Impact', pm.impact),
+  ]);
+  pushIfPresent('Root Cause & Contributing Factors', [
+    labeled('Root Cause', pm.rootCause),
+    labeled('Contributing Factors', pm.factors),
+  ]);
+  pushIfPresent('Resolution', [
+    pm.resolution,
+    labeled('Incident Resolution Summary', pm.incident.resolutionSummary),
+  ]);
+  pushIfPresent('Corrective & Preventive Actions', [
+    labeled('Corrective Actions', pm.correctiveActions),
+    labeled('Preventive Actions', pm.preventiveActions),
+  ]);
 
-    const totalChars = sections.reduce((sum, s) => sum + s.body.length, 0);
-    return {
-        title: pm.incident.title,
-        sections,
-        totalChars,
-    };
+  const totalChars = sections.reduce((sum, s) => sum + s.body.length, 0);
+  return {
+    title: pm.incident.title,
+    sections,
+    totalChars,
+  };
 }
