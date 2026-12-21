@@ -1,25 +1,25 @@
 import {
-    searchKnowledgeBase,
-    type HybridKbSearchInput,
-    type HybridKbSearchResponse,
+  searchKnowledgeBase,
+  type HybridKbSearchInput,
+  type HybridKbSearchResponse,
 } from '../../knowledge/index.js';
 import {
-    evaluateRagCase,
-    summarizeRagEvaluation,
-    type RagEvalCase,
-    type RagEvalCaseMetrics,
-    type RagEvalSummary,
+  evaluateRagCase,
+  summarizeRagEvaluation,
+  type RagEvalCase,
+  type RagEvalCaseMetrics,
+  type RagEvalSummary,
 } from './rag-eval.metrics.js';
 
 // Injectable dependencies for the offline/live RAG evaluation runner.
 export interface RagEvalHarnessDeps {
-    searchKnowledgeBase: (input: HybridKbSearchInput) => Promise<HybridKbSearchResponse>;
-    nowMs: () => number;
+  searchKnowledgeBase: (input: HybridKbSearchInput) => Promise<HybridKbSearchResponse>;
+  nowMs: () => number;
 }
 
 const defaultHarnessDeps: RagEvalHarnessDeps = {
-    searchKnowledgeBase,
-    nowMs: () => Date.now(),
+  searchKnowledgeBase,
+  nowMs: () => Date.now(),
 };
 
 /**
@@ -30,30 +30,30 @@ const defaultHarnessDeps: RagEvalHarnessDeps = {
  * - Side effects: Executes read-only hybrid search queries (when using default deps).
  */
 export async function runRagRetrievalEvaluation(
-    cases: readonly RagEvalCase[],
-    deps?: Partial<RagEvalHarnessDeps>,
+  cases: readonly RagEvalCase[],
+  deps?: Partial<RagEvalHarnessDeps>,
 ): Promise<RagEvalSummary> {
-    const d: RagEvalHarnessDeps = { ...defaultHarnessDeps, ...deps };
-    const metrics: RagEvalCaseMetrics[] = [];
+  const d: RagEvalHarnessDeps = { ...defaultHarnessDeps, ...deps };
+  const metrics: RagEvalCaseMetrics[] = [];
 
-    for (const evalCase of cases) {
-        const started = d.nowMs();
-        const response = await d.searchKnowledgeBase({
-            query: evalCase.query,
-            serviceId: evalCase.serviceId,
-            includeShared: true,
-            topK: evalCase.topK ?? 5,
-            skipCache: true,
-        });
-        const latencyMs = Math.max(0, d.nowMs() - started);
+  for (const evalCase of cases) {
+    const started = d.nowMs();
+    const response = await d.searchKnowledgeBase({
+      query: evalCase.query,
+      serviceId: evalCase.serviceId,
+      includeShared: true,
+      topK: evalCase.topK ?? 5,
+      skipCache: true,
+    });
+    const latencyMs = Math.max(0, d.nowMs() - started);
 
-        metrics.push(
-            evaluateRagCase(evalCase, {
-                retrievedSourceKeys: response.hits.map((h) => h.sourceKey),
-                latencyMs,
-            }),
-        );
-    }
+    metrics.push(
+      evaluateRagCase(evalCase, {
+        retrievedSourceKeys: response.hits.map((h) => h.sourceKey),
+        latencyMs,
+      }),
+    );
+  }
 
-    return summarizeRagEvaluation(metrics);
+  return summarizeRagEvaluation(metrics);
 }

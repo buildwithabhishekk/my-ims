@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { INVESTIGATION_LIMITS } from '../ai.constants.js';
 import type { AiProvider } from '../ai-provider.js';
 import {
   InvestigationUsageAccumulator,
@@ -20,17 +21,17 @@ import {
   type InvestigationToolsDeps,
 } from './investigation.tools.js';
 
-// Hard SLICE-12 output bounds (mirrors `investigation.limits.ts`).
-const MAX_FINDINGS = 20;
-const MAX_POSSIBLE_AREAS = 20;
-const MAX_SUGGESTED_STEPS = 20;
-const MAX_EVIDENCE_IDS_PER_ITEM = 25;
-const MAX_SUMMARY_CHARS = 2000;
-const MAX_ITEM_TEXT_CHARS = 1000;
-const MAX_RELEVANCE_CHARS = 500;
-const MAX_LIMITATIONS_CHARS = 1000;
+// Output bounds sourced from `ai.constants.ts`.
+const MAX_FINDINGS = INVESTIGATION_LIMITS.findingsMax;
+const MAX_POSSIBLE_AREAS = INVESTIGATION_LIMITS.possibleAreasMax;
+const MAX_SUGGESTED_STEPS = INVESTIGATION_LIMITS.suggestedStepsMax;
+const MAX_EVIDENCE_IDS_PER_ITEM = INVESTIGATION_LIMITS.evidenceIdsPerItemMax;
+const MAX_SUMMARY_CHARS = INVESTIGATION_LIMITS.summaryMax;
+const MAX_ITEM_TEXT_CHARS = INVESTIGATION_LIMITS.itemTextMax;
+const MAX_RELEVANCE_CHARS = INVESTIGATION_LIMITS.relevanceMax;
+const MAX_LIMITATIONS_CHARS = INVESTIGATION_LIMITS.limitationsMax;
 
-// Hard Phase 4 agent loop bounds to cap LLM spend and tail latency.
+// Hard agent loop bounds to cap LLM spend and tail latency.
 export interface RagOrchestratorConfig {
   maxToolRounds: number;
   maxCallsPerRound: number;
@@ -271,7 +272,7 @@ function parseOrchestratorTurn(
 
 /**
  * Builds a concise upfront retrieval query from the active incident's digest title and alert names.
- * - Used by Phase 5 pre-fetch so common incidents resolve in a single Gemini call.
+ * - Used by deterministic pre-fetch so common incidents resolve in a single Gemini call.
  * - Side effects: None.
  */
 function buildPrefetchQuery(digest: IncidentDigest): string {
@@ -285,14 +286,14 @@ function buildPrefetchQuery(digest: IncidentDigest): string {
 }
 
 /**
- * Runs the bounded Phase 4/5 multi-step RAG investigation orchestrator completely outside DB transactions.
+ * Runs the bounded multi-step RAG investigation orchestrator completely outside DB transactions.
  * - Registers the bounded First-4/Latest-4 incident digest as Candidate #1 (`INCIDENT`).
  * - Optionally executes a deterministic parallel pre-fetch (KB RRF + exact alert fingerprint) before Turn 1
  *   so 80% of known incidents finish in a single Gemini call.
  * - Orders `inputPayload` static-first to maximize Gemini implicit prompt prefix caching (`cachedTokens`).
  * - Enforces an overall wall-clock deadline (`maxDurationMs`) and a single in-loop validation repair turn
  *   before failing with `RagInvestigationOutputError`.
- * - Side effects: Calls `AiProvider.generate` and Phase 2 knowledge retrieval (Redis/Postgres/Gemini).
+ * - Side effects: Calls `AiProvider.generate` and hybrid knowledge retrieval (Redis/Postgres/Gemini).
  */
 export async function runRagInvestigationOrchestrator(
   params: RunRagInvestigationParams,
@@ -323,7 +324,7 @@ export async function runRagInvestigationOrchestrator(
     includeSharedKnowledge: cfg.includeSharedKnowledge,
   };
 
-  // Phase 5 optimization: deterministic parallel pre-fetch before Turn 1 (reduces most runs to 1 LLM call).
+  // Optimization: deterministic parallel pre-fetch before Turn 1 (reduces most runs to 1 LLM call).
   if (cfg.prefetchEnabled) {
     const prefetchCalls: Array<z.infer<typeof investigationToolCallSchema>> = [];
     const query = buildPrefetchQuery(params.digest);

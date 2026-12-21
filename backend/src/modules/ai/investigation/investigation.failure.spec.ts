@@ -1,5 +1,9 @@
 import { classifyError, RetryableJobError } from '../../../infra/jobs/errors.js';
-import { failureReasonOf, OutputInvalidError, RetrievalFailedError } from './investigation.failure.js';
+import {
+  failureReasonOf,
+  OutputInvalidError,
+  RetrievalFailedError,
+} from './investigation.failure.js';
 
 describe('failureReasonOf', () => {
   it('maps retrieval and output failures to their reasons', () => {

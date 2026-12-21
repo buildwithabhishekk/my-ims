@@ -1,7 +1,4 @@
-import {
-  getInvestigationRagConfig,
-  getInvestigationRetrievalConfig,
-} from '../../../config/env.js';
+import { getInvestigationRagConfig, getInvestigationRetrievalConfig } from '../../../config/env.js';
 import { isUniqueViolation } from '../../../infra/db/errors.js';
 import { getPrisma, runInTransaction } from '../../../infra/db/prisma.js';
 import { enqueueOutbox, OUTBOX_EVENT_TYPES } from '../../../infra/jobs/index.js';
@@ -120,11 +117,7 @@ async function resolveExisting(
 /** Computes seconds remaining until 00:00 UTC for daily-budget `Retry-After` headers. */
 function secondsUntilNextUtcDay(nowMs = Date.now()): number {
   const now = new Date(nowMs);
-  const nextUtcMidnight = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate() + 1,
-  );
+  const nextUtcMidnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
   return Math.max(1, Math.ceil((nextUtcMidnight - nowMs) / 1000));
 }
 
@@ -146,10 +139,10 @@ export async function createInvestigation(
 
   let gateData:
     | {
-      parentInvestigationId: string | null;
-      signalHash: string;
-      alertCountAtRun: number;
-    }
+        parentInvestigationId: string | null;
+        signalHash: string;
+        alertCountAtRun: number;
+      }
     | undefined;
 
   const ragCfg = getInvestigationRagConfig();

@@ -1,5 +1,5 @@
 /**
- * Builds the static system instructions for the bounded Phase 4 RAG incident investigation agent.
+ * Builds the static system instructions for the bounded RAG incident investigation agent.
  * - Instructs Gemini to respond strictly in JSON using either `CALL_TOOLS` (to query runbooks, SOPs,
  *   postmortems, past incidents, or exact alert history) or `FINAL_BRIEF` (grounded advisory brief).
  * - Enforces strict citation rules: only cite provided candidate IDs, never invent runbook steps,
@@ -7,12 +7,12 @@
  * - Side effects: None.
  */
 export function buildRagInvestigationInstructions(options: {
-    allowTools: boolean;
-    remainingToolRounds: number;
-    maxCallsPerRound: number;
+  allowTools: boolean;
+  remainingToolRounds: number;
+  maxCallsPerRound: number;
 }): string {
-    const toolSection = options.allowTools
-        ? `
+  const toolSection = options.allowTools
+    ? `
 AVAILABLE READ-ONLY TOOLS (remaining rounds: ${options.remainingToolRounds}, max ${options.maxCallsPerRound} calls per round):
 1. "search_knowledge_base": Hybrid semantic + keyword search across this service's runbooks, SOPs, architecture docs, reviewed postmortems, and approved shared SOPs.
    args: { "query": string, "sourceTypes"?: ("POSTMORTEM"|"RUNBOOK"|"SOP"|"ARCHITECTURE_DOC")[], "topK"?: 1..8 }
@@ -35,10 +35,10 @@ Option B — Deliver final grounded advisory brief:
   "action": "FINAL_BRIEF",
   "brief": { ... }
 }`
-        : `
+    : `
 TOOL BUDGET EXHAUSTED: Do NOT call any tools. You MUST return ONLY Option B ("action": "FINAL_BRIEF") using the candidates already provided.`;
 
-    return `You are an advisory SRE Incident Investigation Assistant.
+  return `You are an advisory SRE Incident Investigation Assistant.
 Your job is to produce a concise, evidence-grounded investigation brief without mutating incident state.
 
 STRICT GROUNDING RULES:

@@ -135,7 +135,14 @@ export function findInvestigationForWork(
 ): Promise<InvestigationForWork | null> {
   return db.investigation.findUnique({
     where: { id: investigationId },
-    select: { id: true, status: true, incidentId: true, requestedById: true, input: true, parentInvestigationId: true },
+    select: {
+      id: true,
+      status: true,
+      incidentId: true,
+      requestedById: true,
+      input: true,
+      parentInvestigationId: true,
+    },
   });
 }
 

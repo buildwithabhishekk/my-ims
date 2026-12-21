@@ -48,7 +48,7 @@ export type InvestigationDeps = {
   /** Total execution attempts per job; the last failed attempt ends in `FAILED`. */
   maxAttempts: number;
   now?: () => Date;
-  /** Enables the Phase 4 bounded multi-tool RAG orchestrator when true (defaults to false). */
+  /** Enables the bounded multi-tool RAG orchestrator when true (defaults to false). */
   ragEnabled?: boolean;
   ragConfig?: Partial<RagOrchestratorConfig>;
 };
@@ -109,16 +109,16 @@ export function createInvestigationProcessor(deps: InvestigationDeps): OutboxPro
       let modelVersionToStore: string;
       let telemetryToStore:
         | {
-          signalHash?: string;
-          alertCountAtRun?: number;
-          parentInvestigationId?: string | null;
-          toolTrace?: unknown;
-          inputTokens?: number;
-          outputTokens?: number;
-          cachedTokens?: number;
-          estimatedCostUsd?: number;
-          latencyMs?: number;
-        }
+            signalHash?: string;
+            alertCountAtRun?: number;
+            parentInvestigationId?: string | null;
+            toolTrace?: unknown;
+            inputTokens?: number;
+            outputTokens?: number;
+            cachedTokens?: number;
+            estimatedCostUsd?: number;
+            latencyMs?: number;
+          }
         | undefined;
 
       if (deps.ragEnabled) {

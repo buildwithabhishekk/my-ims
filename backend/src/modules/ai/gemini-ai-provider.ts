@@ -4,13 +4,10 @@ import {
   type AiGenerateResult,
   type AiProvider,
 } from './ai-provider.js';
-import {
-  parseGeminiUsageMetadata,
-  type GeminiUsageMetadata,
-} from './usage/ai-usage.tracker.js';
+import { AI_MAX_RETRY_AFTER_MS, GEMINI_BASE_URL } from './ai.constants.js';
+import { parseGeminiUsageMetadata, type GeminiUsageMetadata } from './usage/ai-usage.tracker.js';
 
-const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
-const MAX_RETRY_AFTER_MS = 10 * 60 * 1000;
+const MAX_RETRY_AFTER_MS = AI_MAX_RETRY_AFTER_MS;
 
 export type GeminiConfig = {
   apiKey: string;
@@ -128,12 +125,12 @@ export function createGeminiAiProvider(
         modelVersion,
         ...(usageMetadata
           ? {
-            usage: parseGeminiUsageMetadata(
-              modelVersion,
-              usageMetadata,
-              Date.now() - startedAtMs,
-            ),
-          }
+              usage: parseGeminiUsageMetadata(
+                modelVersion,
+                usageMetadata,
+                Date.now() - startedAtMs,
+              ),
+            }
           : {}),
       };
     },

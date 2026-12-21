@@ -1,14 +1,7 @@
 import { z } from 'zod';
+import { EVALUATION_LIMITS, PATTERN_LABELS } from '../ai.constants.js';
 
-export const PATTERN_LABELS = ['FACTUAL', 'INFERENCE', 'UNKNOWN'] as const;
-
-/** Bounds of a valid evaluation output (owner-approved with SLICE-12 §4.6). */
-export const EVALUATION_LIMITS = {
-  patternsMax: 30,
-  textMax: 1000,
-  evidenceIdsPerPatternMax: 50,
-  limitationsMax: 1000,
-} as const;
+export { EVALUATION_LIMITS, PATTERN_LABELS };
 
 const boundedText = (max: number) => z.string().trim().min(1).max(max);
 
