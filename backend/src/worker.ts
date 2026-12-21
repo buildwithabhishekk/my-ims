@@ -1,4 +1,5 @@
 import {
+  getAiConfig,
   getConfig,
   getInvestigationRetentionConfig,
   getJobsConfig,
@@ -16,6 +17,7 @@ async function main(): Promise<void> {
   getJobsConfig(); // fails startup when any outbox/worker setting is missing
   getNotificationsConfig(); // fails startup when any email setting is missing
   getSlaConfig(); // fails startup when the SLA scan interval is missing
+  getAiConfig(); // fails startup when any AI provider setting is missing
   getInvestigationRetentionConfig(); // fails startup when a retention setting is missing
 
   await pingDatabase();

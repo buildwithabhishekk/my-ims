@@ -1,3 +1,4 @@
+import { UnrecoverableError } from 'bullmq';
 import { ZodError } from 'zod';
 import { Prisma } from '../../generated/prisma/client.js';
 import { isConcurrencyFailure } from '../db/errors.js';
@@ -70,6 +71,9 @@ function codeOf(error: unknown): string | undefined {
 export function classifyError(error: unknown): Classification {
   if (error instanceof NonRetryableJobError) {
     return { retryable: false, errorClass: error.reason };
+  }
+  if (error instanceof UnrecoverableError) {
+    return { retryable: false, errorClass: 'BUSINESS_RULE_VIOLATION' };
   }
   if (error instanceof RetryableJobError) {
     return { retryable: true, errorClass: error.reason, retryAfterMs: error.retryAfterMs };

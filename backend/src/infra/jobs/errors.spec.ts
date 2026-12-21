@@ -1,3 +1,4 @@
+import { UnrecoverableError } from 'bullmq';
 import { ZodError } from 'zod';
 import { classifyError, NonRetryableJobError, RetryableJobError, sanitizeError } from './errors.js';
 
@@ -21,6 +22,13 @@ describe('classifyError', () => {
       retryable: true,
       errorClass: 'RATE_LIMITED',
       retryAfterMs: 1500,
+    });
+  });
+
+  it('treats BullMQ UnrecoverableError as non-retryable', () => {
+    expect(classifyError(new UnrecoverableError('permanent'))).toEqual({
+      retryable: false,
+      errorClass: 'BUSINESS_RULE_VIOLATION',
     });
   });
 

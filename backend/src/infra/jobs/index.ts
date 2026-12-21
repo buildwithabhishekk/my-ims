@@ -24,3 +24,4 @@ export {
   type ProcessorInput,
 } from './registry.js';
 export { type DelayedJob, type DelayedJobScheduler } from './gateway.js';
+export { RedriveError, redriveOutboxEvent } from './redrive.js';

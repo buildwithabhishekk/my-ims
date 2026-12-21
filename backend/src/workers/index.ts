@@ -25,11 +25,11 @@ import {
   runSlaScan,
 } from '../modules/incidents/index.js';
 import {
+  createNoopEmailProvider,
   createNotificationProcessor,
-  createSendGridEmailProvider,
+  createResendEmailProvider,
 } from '../modules/notifications/index.js';
 import { createKnowledgeSyncProcessor } from '../modules/knowledge/index.js';
-
 
 /**
  * Composition point of the worker process. Slices that own a consumer register their processor
@@ -43,14 +43,19 @@ export function startWorkers(): JobsRuntime {
   const retention = getInvestigationRetentionConfig();
   const investigationRag = getInvestigationRagConfig();
 
+  const emailProvider =
+    email.provider === 'noop'
+      ? createNoopEmailProvider()
+      : createResendEmailProvider({
+          apiKey: email.resendApiKey,
+          fromEmail: email.fromEmail,
+          requestTimeoutMs: email.sendTimeoutMs,
+        });
+
   registerProcessor(
     QUEUES.NOTIFICATIONS,
     createNotificationProcessor({
-      provider: createSendGridEmailProvider({
-        apiKey: email.sendgridApiKey,
-        fromEmail: email.fromEmail,
-        requestTimeoutMs: email.sendTimeoutMs,
-      }),
+      provider: emailProvider,
       processingWindowMs: jobs.processingWindowMs,
       maxAttempts: jobs.executionAttempts,
     }),
@@ -125,4 +130,3 @@ export function startWorkers(): JobsRuntime {
     },
   };
 }
-

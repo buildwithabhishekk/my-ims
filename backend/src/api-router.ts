@@ -4,6 +4,7 @@ import { createAiRouter } from './modules/ai/index.js';
 import { createAppServiceRouter } from './modules/appService/index.js';
 import { createIdentityRouter } from './modules/identity/index.js';
 import { createIncidentsRouter } from './modules/incidents/index.js';
+import { createSystemRouter } from './modules/system/index.js';
 
 /** Composes the module routers mounted at `/api/v1`. */
 export function createApiRouter(): Router {
@@ -13,5 +14,6 @@ export function createApiRouter(): Router {
   router.use(createIncidentsRouter());
   router.use(createAlertsRouter());
   router.use(createAiRouter());
+  router.use(createSystemRouter());
   return router;
 }

@@ -92,11 +92,14 @@ export async function deadLetterUnpublished(
   return changed > 0;
 }
 
-/** The worker finished the job: `PROCESSING → SUCCESS`. */
+/** The worker finished the job: `PROCESSING → SUCCESS` (or fast-path `PENDING → SUCCESS`). */
 export async function markSuccess(db: Db, id: string): Promise<boolean> {
   const changed = await db.$executeRaw(Prisma.sql`
-    UPDATE "OutboxEvent" SET "status" = 'SUCCESS', "processedAt" = ${NOW}, "leaseExpiresAt" = NULL
-    WHERE "id" = ${id}::uuid AND "status" = 'PROCESSING'`);
+    UPDATE "OutboxEvent" SET "status" = 'SUCCESS',
+      "publishAttemptCount" = CASE WHEN "status" = 'PENDING' THEN "publishAttemptCount" + 1 ELSE "publishAttemptCount" END,
+      "publishedAt" = CASE WHEN "status" = 'PENDING' THEN COALESCE("publishedAt", ${NOW}) ELSE "publishedAt" END,
+      "processedAt" = ${NOW}, "leaseExpiresAt" = NULL
+    WHERE "id" = ${id}::uuid AND "status" IN ('PROCESSING', 'PENDING')`);
   return changed > 0;
 }
 
@@ -112,10 +115,13 @@ export async function recordExecutionRetry(
   },
 ): Promise<boolean> {
   const changed = await db.$executeRaw(Prisma.sql`
-    UPDATE "OutboxEvent" SET "executionAttemptCount" = "executionAttemptCount" + 1,
+    UPDATE "OutboxEvent" SET "status" = 'PROCESSING',
+      "publishAttemptCount" = CASE WHEN "status" = 'PENDING' THEN "publishAttemptCount" + 1 ELSE "publishAttemptCount" END,
+      "publishedAt" = CASE WHEN "status" = 'PENDING' THEN COALESCE("publishedAt", ${NOW}) ELSE "publishedAt" END,
+      "executionAttemptCount" = "executionAttemptCount" + 1,
       "errorClass" = ${args.errorClass}, "lastError" = ${args.lastError},
       "leaseExpiresAt" = ${NOW} + ${ms(args.delayMs)} + ${ms(args.processingWindowMs)}
-    WHERE "id" = ${args.id}::uuid AND "status" = 'PROCESSING'`);
+    WHERE "id" = ${args.id}::uuid AND "status" IN ('PROCESSING', 'PENDING')`);
   return changed > 0;
 }
 
@@ -133,9 +139,11 @@ export async function deadLetterExecution(
 ): Promise<DeadLettered | null> {
   const rows = await db.$queryRaw<DeadLettered[]>(Prisma.sql`
     UPDATE "OutboxEvent" SET "status" = 'DEAD_LETTER',
+      "publishAttemptCount" = CASE WHEN "status" = 'PENDING' THEN "publishAttemptCount" + 1 ELSE "publishAttemptCount" END,
+      "publishedAt" = CASE WHEN "status" = 'PENDING' THEN COALESCE("publishedAt", ${NOW}) ELSE "publishedAt" END,
       "executionAttemptCount" = "executionAttemptCount" + 1,
       "errorClass" = ${args.errorClass}, "lastError" = ${args.lastError}, "leaseExpiresAt" = NULL
-    WHERE "id" = ${args.id}::uuid AND "status" = 'PROCESSING'
+    WHERE "id" = ${args.id}::uuid AND "status" IN ('PROCESSING', 'PENDING')
     RETURNING "id", "eventType", "publishAttemptCount", "executionAttemptCount"`);
   return rows[0] ?? null;
 }

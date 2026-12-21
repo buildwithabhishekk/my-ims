@@ -1,0 +1,18 @@
+/**
+ * Central constants for the System operational module (dead-letter inspection and redrive).
+ */
+
+export const DLQ_DEFAULT_LIMIT = 50;
+export const DLQ_MAX_LIMIT = 100;
+
+export const NOTIFICATION_OUTBOX_EVENT_TYPE = 'NOTIFICATION_REQUESTED';
+
+export const INCIDENT_PIPELINE_OUTBOX_EVENT_TYPES = [
+  'AI_TRIAGE_REQUESTED',
+  'SLA_EVALUATION_REQUESTED',
+  'POSTMORTEM_GENERATION_REQUESTED',
+  'INVESTIGATION_REQUESTED',
+  'KNOWLEDGE_POSTMORTEM_UPSERT',
+  'KNOWLEDGE_STORAGE_UPSERT',
+  'KNOWLEDGE_STORAGE_DELETE',
+] as const;
