@@ -256,24 +256,46 @@ export function getNotificationsConfig(): NotificationsConfig {
   return cachedNotifications;
 }
 
-/** AI provider settings (SLICE-10, Gemini). Every value must be configured. */
-export interface AiConfig {
-  geminiApiKey: string;
-  geminiModel: string;
-  requestTimeoutMs: number;
-}
+/** AI provider settings (`gemini` for live calls, `noop` for load testing / local dry runs). */
+export type AiConfig =
+  | {
+      provider: 'gemini';
+      geminiApiKey: string;
+      geminiModel: string;
+      requestTimeoutMs: number;
+    }
+  | {
+      provider: 'noop';
+      simulatedDelayMs: number;
+    };
 
-const aiEnvSchema = z.object({
+const aiProviderSchema = z.object({
+  AI_PROVIDER: z.enum(['gemini', 'noop']).default('gemini'),
+  AI_NOOP_DELAY_MS: z.coerce.number().int().min(0).max(60_000).default(10),
+});
+
+const geminiAiEnvSchema = z.object({
   GEMINI_API_KEY: z.string().min(1),
   GEMINI_MODEL: z.string().min(1),
   AI_REQUEST_TIMEOUT_MS: positiveInt,
 });
 
 export function parseAiConfig(env: NodeJS.ProcessEnv): AiConfig {
-  const result = aiEnvSchema.safeParse(env);
+  const providerResult = aiProviderSchema.safeParse(env);
+  if (!providerResult.success) throw toConfigError(env, providerResult.error.issues);
+
+  if (providerResult.data.AI_PROVIDER === 'noop') {
+    return {
+      provider: 'noop',
+      simulatedDelayMs: providerResult.data.AI_NOOP_DELAY_MS,
+    };
+  }
+
+  const result = geminiAiEnvSchema.safeParse(env);
   if (!result.success) throw toConfigError(env, result.error.issues);
 
   return {
+    provider: 'gemini',
     geminiApiKey: result.data.GEMINI_API_KEY,
     geminiModel: result.data.GEMINI_MODEL,
     requestTimeoutMs: result.data.AI_REQUEST_TIMEOUT_MS,

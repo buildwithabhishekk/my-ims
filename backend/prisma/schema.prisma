@@ -315,6 +315,7 @@ model Alert {
 
   @@unique([alertSourceId, activeIdentityKey])
   @@index([sourceUrl], map: "idx_alert_sourceUrl")
+  @@index([incidentId, createdAt, id], map: "idx_alert_incident_created_id")
 }
 
 model AITriage {
@@ -388,6 +389,8 @@ model Incident {
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now())
 
+  @@index([teamId, severity, id], map: "idx_incident_team_severity_id")
+  @@index([teamId, createdAt, id], map: "idx_incident_team_created_id")
   @@index([searchVector], type: Gin, map: "idx_incident_search_gin")
 }
 
@@ -447,6 +450,7 @@ model AuditEvent {
   createdAt DateTime @default(now())
 
   @@index([incidentId, eventType, actor], map: "idx_auditEvent_incident_type_actor")
+  @@index([incidentId, createdAt, id], map: "idx_auditEvent_incident_created_id")
 }
 
 model Postmortem {

@@ -1,6 +1,11 @@
 import { getAiConfig, getConfig } from '../config/env.js';
 import { disconnectPrisma } from '../infra/db/prisma.js';
-import { createGeminiAiProvider, EvaluationError, runEvaluation } from '../modules/ai/index.js';
+import {
+  createGeminiAiProvider,
+  createNoopAiProvider,
+  EvaluationError,
+  runEvaluation,
+} from '../modules/ai/index.js';
 
 /** Usage: npm run ai:evaluate -- --service <serviceId> */
 async function main(): Promise<number> {
@@ -14,11 +19,14 @@ async function main(): Promise<number> {
 
   getConfig();
   const ai = getAiConfig();
-  const provider = createGeminiAiProvider({
-    apiKey: ai.geminiApiKey,
-    model: ai.geminiModel,
-    requestTimeoutMs: ai.requestTimeoutMs,
-  });
+  const provider =
+    ai.provider === 'noop'
+      ? createNoopAiProvider({ delayMs: ai.simulatedDelayMs })
+      : createGeminiAiProvider({
+          apiKey: ai.geminiApiKey,
+          model: ai.geminiModel,
+          requestTimeoutMs: ai.requestTimeoutMs,
+        });
   try {
     const { evaluationId, patternCount } = await runEvaluation(serviceId, { provider });
     console.log(`Evaluation ${evaluationId} stored (${patternCount} patterns).`);

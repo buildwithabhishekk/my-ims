@@ -12,11 +12,23 @@ const valid = {
 };
 
 describe('parseAiConfig', () => {
-  it('reads every setting from the environment', () => {
+  it('reads every setting from the environment for the default gemini provider', () => {
     expect(parseAiConfig(valid)).toEqual({
+      provider: 'gemini',
       geminiApiKey: 'AIza-key',
       geminiModel: 'gemini-flash-test',
       requestTimeoutMs: 10000,
+    });
+  });
+
+  it('allows noop mode without Gemini credentials for load testing and dry runs', () => {
+    expect(parseAiConfig({ AI_PROVIDER: 'noop' })).toEqual({
+      provider: 'noop',
+      simulatedDelayMs: 10,
+    });
+    expect(parseAiConfig({ AI_PROVIDER: 'noop', AI_NOOP_DELAY_MS: '25' })).toEqual({
+      provider: 'noop',
+      simulatedDelayMs: 25,
     });
   });
 

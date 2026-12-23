@@ -4,9 +4,21 @@ import { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 
 export type TransactionClient = Prisma.TransactionClient;
 
-/** Small per-process pool (API and worker each get their own). */
+/** Small per-process pool default (API and worker each get their own). */
 export const DB_POOL_MAX = 10;
+const DB_POOL_MAX_CEILING = 100;
 const DB_CONNECTION_TIMEOUT_MS = 5000;
+
+/** Reads an optional `DB_POOL_MAX` override (1–100), defaulting to `DB_POOL_MAX` (10). */
+export function resolveDbPoolMax(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.DB_POOL_MAX;
+  if (raw === undefined || raw.trim() === '') return DB_POOL_MAX;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > DB_POOL_MAX_CEILING) {
+    return DB_POOL_MAX;
+  }
+  return parsed;
+}
 
 let client: PrismaClient | undefined;
 
@@ -18,7 +30,7 @@ export function getPrisma(): PrismaClient {
   if (!client) {
     const adapter = new PrismaPg({
       connectionString: getConfig().databaseUrl,
-      max: DB_POOL_MAX,
+      max: resolveDbPoolMax(),
       connectionTimeoutMillis: DB_CONNECTION_TIMEOUT_MS,
     });
     client = new PrismaClient({ adapter });

@@ -16,6 +16,7 @@ import {
   createAlertTriageProcessor,
   createGeminiAiProvider,
   createInvestigationProcessor,
+  createNoopAiProvider,
   createPostmortemProcessor,
   runInvestigationRetention,
 } from '../modules/ai/index.js';
@@ -61,12 +62,15 @@ export function startWorkers(): JobsRuntime {
     }),
   );
 
-  // The provider is called from the workers, never inside a transaction (SLICE-10, SLICE-11).
-  const aiProvider = createGeminiAiProvider({
-    apiKey: ai.geminiApiKey,
-    model: ai.geminiModel,
-    requestTimeoutMs: ai.requestTimeoutMs,
-  });
+  // The provider is called from workers only, never inside a DB transaction.
+  const aiProvider =
+    ai.provider === 'noop'
+      ? createNoopAiProvider({ delayMs: ai.simulatedDelayMs })
+      : createGeminiAiProvider({
+          apiKey: ai.geminiApiKey,
+          model: ai.geminiModel,
+          requestTimeoutMs: ai.requestTimeoutMs,
+        });
 
   // SLICE-10: advisory alert triage.
   registerProcessor(

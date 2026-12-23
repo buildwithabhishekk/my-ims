@@ -9,3 +9,13 @@ coverage/
 *.tsbuildinfo
 # Prisma client is generated (npm run prisma:generate / npm run build)
 src/generated/
+.postman/
+.vscode/settings.json
+Answers.md
+Questions.md
+postman/.
+load-tests/.seed-manifest.json
+load-tests/results/
+
+load-tests/.seed-manifest.json
+load-tests/results/
