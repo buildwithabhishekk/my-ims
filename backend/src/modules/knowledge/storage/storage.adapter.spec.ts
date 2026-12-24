@@ -1,7 +1,13 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { LocalFsStorageAdapter, parseStorageKeyScope } from './storage.adapter.js';
+import {
+  LocalFsStorageAdapter,
+  MAX_DOC_BYTES,
+  parseStorageKeyScope,
+  S3StorageAdapter,
+  type S3ClientLike,
+} from './storage.adapter.js';
 
 const SERVICE_ID = '0195c0a0-1234-7000-8000-000000000001';
 
@@ -97,5 +103,59 @@ describe('LocalFsStorageAdapter', () => {
     await expect(adapter.downloadObject('../secret.txt')).rejects.toThrow(
       /Path traversal rejected/,
     );
+  });
+});
+
+describe('S3StorageAdapter', () => {
+  it('throws when bucket name is empty', () => {
+    expect(() => new S3StorageAdapter({ bucket: '   ' })).toThrow(/KNOWLEDGE_S3_BUCKET/);
+  });
+
+  it('maps 404/NotFound HEAD errors to { deleted: true } and strips quotes from ETag', async () => {
+    const key = `services/${SERVICE_ID}/RUNBOOK/latency.md`;
+    const send = jest.fn<ReturnType<S3ClientLike['send']>, Parameters<S3ClientLike['send']>>()
+      .mockRejectedValueOnce(Object.assign(new Error('missing'), { name: 'NotFound' }))
+      .mockResolvedValueOnce({ ETag: '"abc123"', VersionId: 'v1', ContentLength: 512 });
+
+    const adapter = new S3StorageAdapter({ bucket: 'ims-kb-test', client: { send } });
+    expect(await adapter.headObject(key)).toEqual({ deleted: true });
+    expect(await adapter.headObject(key)).toEqual({
+      deleted: false,
+      etag: 'abc123',
+      versionId: 'v1',
+      contentLength: 512,
+    });
+  });
+
+  it('rejects oversized objects above 10 MB and downloads valid bodies', async () => {
+    const key = `services/${SERVICE_ID}/RUNBOOK/big.pdf`;
+    const send = jest.fn<ReturnType<S3ClientLike['send']>, Parameters<S3ClientLike['send']>>()
+      .mockResolvedValueOnce({ ETag: '"e1"', ContentLength: MAX_DOC_BYTES + 1 })
+      .mockResolvedValueOnce({
+        ContentLength: 12,
+        Body: { transformToByteArray: async () => new TextEncoder().encode('# Runbook OK') },
+      });
+
+    const adapter = new S3StorageAdapter({ bucket: 'ims-kb-test', client: { send } });
+    await expect(adapter.headObject(key)).rejects.toThrow(/Document exceeds 10MB cap/);
+    const buf = await adapter.downloadObject(key, 'v1');
+    expect(buf.toString('utf8')).toBe('# Runbook OK');
+  });
+
+  it('paginates listKeys across ContinuationToken responses and blocks traversal', async () => {
+    const send = jest.fn<ReturnType<S3ClientLike['send']>, Parameters<S3ClientLike['send']>>()
+      .mockResolvedValueOnce({
+        Contents: [{ Key: 'shared/SOP/a.md' }],
+        IsTruncated: true,
+        NextContinuationToken: 'tok-2',
+      })
+      .mockResolvedValueOnce({
+        Contents: [{ Key: 'shared/SOP/b.md' }],
+        IsTruncated: false,
+      });
+
+    const adapter = new S3StorageAdapter({ bucket: 'ims-kb-test', client: { send } });
+    expect(await adapter.listKeys('shared/')).toEqual(['shared/SOP/a.md', 'shared/SOP/b.md']);
+    await expect(adapter.headObject('../escape.md')).rejects.toThrow(/Path traversal rejected/);
   });
 });

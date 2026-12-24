@@ -25,6 +25,7 @@ describe('parseConfig', () => {
     expect(parseConfig(validEnv)).toEqual({
       nodeEnv: 'development',
       port: 4000,
+      trustProxyHops: 1,
       corsOrigins: validEnv.CORS_ORIGINS,
       databaseUrl: validEnv.DATABASE_URL,
       directUrl: validEnv.DIRECT_URL,
@@ -43,6 +44,14 @@ describe('parseConfig', () => {
     });
     expect(config.accessTokenExpiry).toBe('30m');
     expect(config.refreshTokenExpiry).toBe('14d');
+  });
+
+  it('honors an explicit TRUST_PROXY_HOPS override for ALB / CloudFront / Vercel chains', () => {
+    expect(parseConfig({ ...validEnv, TRUST_PROXY_HOPS: '3' }).trustProxyHops).toBe(3);
+    expect(parseConfig({ ...validEnv, TRUST_PROXY_HOPS: '0' }).trustProxyHops).toBe(0);
+    expect(configErrorFor({ ...validEnv, TRUST_PROXY_HOPS: '15' }).variables).toEqual([
+      'TRUST_PROXY_HOPS',
+    ]);
   });
 
   it.each(['NODE_ENV', 'PORT', 'DATABASE_URL', 'DIRECT_URL', 'JWT_SECRET', 'REDIS_URL'])(

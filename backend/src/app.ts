@@ -42,13 +42,13 @@ export function createApp({
     },
     credentials: true, // only needed for cookies; harmless with an allowlist
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    exposedHeaders: ['Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-Id'],
+    exposedHeaders: ['Authorization', 'Retry-After', 'X-Request-Id'],
     maxAge: 600, // cache preflight (10 min)
   };
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1); // future: to be set to the real hop count
+  app.set('trust proxy', getConfig().trustProxyHops);
 
   app.use(requestMiddleware);
   app.use(httpLogger);

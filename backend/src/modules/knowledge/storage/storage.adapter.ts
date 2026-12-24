@@ -1,3 +1,9 @@
+import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -16,6 +22,17 @@ export interface KnowledgeStorageAdapter {
   headObject(key: string): Promise<ObjectHeadResult>;
   downloadObject(key: string, versionId?: string): Promise<Buffer>;
   listKeys(prefix?: string): Promise<string[]>;
+}
+
+/** Minimal S3 client surface so unit tests can inject a lightweight mock without AWS SDK internals. */
+export interface S3ClientLike {
+  send(command: HeadObjectCommand | GetObjectCommand | ListObjectsV2Command): Promise<unknown>;
+}
+
+export interface S3StorageAdapterOptions {
+  bucket: string;
+  region?: string;
+  client?: S3ClientLike;
 }
 
 const SERVICE_KEY_RE =
@@ -54,6 +71,21 @@ export function parseStorageKeyScope(rawKey: string): StorageKeyScope | null {
   }
 
   return null;
+}
+
+function normalizeS3Key(key: string): string {
+  const cleaned = key.replace(/\\/g, '/').replace(/^\/+/, '');
+  const segments = cleaned.split('/');
+  if (cleaned.length === 0 || segments.some((seg) => seg === '..')) {
+    throw new Error(`Path traversal rejected for key: ${key}`);
+  }
+  return cleaned;
+}
+
+function isS3NotFound(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const candidate = err as { name?: unknown; $metadata?: { httpStatusCode?: unknown } };
+  return candidate.name === 'NotFound' || candidate.$metadata?.httpStatusCode === 404;
 }
 
 /** Local filesystem mirror of the S3 bucket for zero-cost local development and testing. */
@@ -121,7 +153,7 @@ export class LocalFsStorageAdapter implements KnowledgeStorageAdapter {
     const filePath = this.resolveSafePath(key);
     const stat = await fs.stat(filePath);
     if (stat.size > MAX_DOC_BYTES) {
-      throw new Error(`Document exceeds 10MB cap (${stat.size} bytes):${key}`);
+      throw new Error(`Document exceeds 10MB cap (${stat.size} bytes): ${key}`);
     }
     return fs.readFile(filePath);
   }
@@ -159,12 +191,109 @@ export class LocalFsStorageAdapter implements KnowledgeStorageAdapter {
   }
 }
 
+/** Amazon S3 storage adapter using the ECS task IAM role (no static AWS keys required). */
+export class S3StorageAdapter implements KnowledgeStorageAdapter {
+  private readonly bucket: string;
+  private readonly client: S3ClientLike;
+
+  constructor(options: S3StorageAdapterOptions) {
+    const bucket = options.bucket.trim();
+    if (!bucket) {
+      throw new Error('KNOWLEDGE_S3_BUCKET must be configured when KNOWLEDGE_STORAGE_DRIVER=s3');
+    }
+    this.bucket = bucket;
+    this.client =
+      options.client ??
+      (new S3Client({
+        region: options.region ?? process.env.AWS_REGION ?? 'ap-south-2',
+      }) as unknown as S3ClientLike);
+  }
+
+  async headObject(key: string): Promise<ObjectHeadResult> {
+    const safeKey = normalizeS3Key(key);
+    try {
+      const res = (await this.client.send(
+        new HeadObjectCommand({ Bucket: this.bucket, Key: safeKey }),
+      )) as { ETag?: string; VersionId?: string; ContentLength?: number };
+
+      const contentLength = res.ContentLength ?? 0;
+      if (contentLength > MAX_DOC_BYTES) {
+        throw new Error(`Document exceeds 10MB cap (${contentLength} bytes): ${safeKey}`);
+      }
+      const etag = (res.ETag ?? '').replace(/^"+|"+$/g, '');
+      return {
+        deleted: false,
+        etag,
+        ...(res.VersionId ? { versionId: res.VersionId } : {}),
+        contentLength,
+      };
+    } catch (err: unknown) {
+      if (isS3NotFound(err)) {
+        return { deleted: true };
+      }
+      throw err;
+    }
+  }
+
+  async downloadObject(key: string, versionId?: string): Promise<Buffer> {
+    const safeKey = normalizeS3Key(key);
+    const res = (await this.client.send(
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: safeKey,
+        ...(versionId ? { VersionId: versionId } : {}),
+      }),
+    )) as {
+      ContentLength?: number;
+      Body?: { transformToByteArray(): Promise<Uint8Array> };
+    };
+
+    if ((res.ContentLength ?? 0) > MAX_DOC_BYTES) {
+      throw new Error(`Document exceeds 10MB cap (${res.ContentLength} bytes): ${safeKey}`);
+    }
+    if (!res.Body) {
+      throw new Error(`Empty S3 object body for key: ${safeKey}`);
+    }
+    const bytes = await res.Body.transformToByteArray();
+    if (bytes.byteLength > MAX_DOC_BYTES) {
+      throw new Error(`Document exceeds 10MB cap (${bytes.byteLength} bytes): ${safeKey}`);
+    }
+    return Buffer.from(bytes);
+  }
+
+  async listKeys(prefix = ''): Promise<string[]> {
+    const normalizedPrefix = prefix ? normalizeS3Key(prefix) : undefined;
+    const keys: string[] = [];
+    let continuationToken: string | undefined;
+
+    do {
+      const res = (await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          ...(normalizedPrefix ? { Prefix: normalizedPrefix } : {}),
+          ...(continuationToken ? { ContinuationToken: continuationToken } : {}),
+        }),
+      )) as {
+        Contents?: Array<{ Key?: string }>;
+        IsTruncated?: boolean;
+        NextContinuationToken?: string;
+      };
+
+      for (const item of res.Contents ?? []) {
+        if (item.Key) keys.push(item.Key);
+      }
+      continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (continuationToken);
+
+    return keys;
+  }
+}
+
 let cachedAdapter: KnowledgeStorageAdapter | null = null;
 
 /**
  * Returns the singleton KnowledgeStorageAdapter selected by `KNOWLEDGE_STORAGE_DRIVER`.
- * - Centralizes storage driver selection so switching from `local` to `s3` requires one env change.
- * - Side effects: Lazily instantiates and caches the adapter in module memory.
+ * - Supports `local` (default) and `s3` (requires `KNOWLEDGE_S3_BUCKET`).
  */
 export function getKnowledgeStorageAdapter(): KnowledgeStorageAdapter {
   if (cachedAdapter) return cachedAdapter;
@@ -173,5 +302,12 @@ export function getKnowledgeStorageAdapter(): KnowledgeStorageAdapter {
     cachedAdapter = new LocalFsStorageAdapter();
     return cachedAdapter;
   }
-  throw new Error(`Storage driver "${driver}" is not wired yet (planned for AWS S3 cutover).`);
+  if (driver === 's3') {
+    cachedAdapter = new S3StorageAdapter({
+      bucket: process.env.KNOWLEDGE_S3_BUCKET ?? '',
+      region: process.env.AWS_REGION,
+    });
+    return cachedAdapter;
+  }
+  throw new Error(`Unsupported KNOWLEDGE_STORAGE_DRIVER: "${driver}" (expected "local" or "s3").`);
 }
