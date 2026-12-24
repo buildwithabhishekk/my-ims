@@ -1,0 +1,13 @@
+$kind: http-request
+url: http://127.0.0.1:3000/api/v1/identity/teams
+method: POST
+headers:
+  Authorization: "{{bearer_token_0d3s}}"
+body:
+  type: json
+  content: "{\r
+
+    \    \"name\": \"postmanTeam\"\r
+
+    }"
+order: 3000

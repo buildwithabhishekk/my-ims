@@ -1,0 +1,9 @@
+name: Webhooks
+values:
+  - key: alertSourceSecret
+    secret: true
+  - key: timestamp
+    value: ''
+  - key: signature
+    value: ''
+color: 0

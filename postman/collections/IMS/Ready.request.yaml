@@ -1,0 +1,4 @@
+$kind: http-request
+url: http://127.0.0.1:3000/ready
+method: GET
+order: 3000

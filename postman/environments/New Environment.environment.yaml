@@ -1,0 +1,8 @@
+name: New Environment
+values:
+  - key: alertSourceSecret
+    value: ''
+  - key: timestamp
+    value: ''
+  - key: signature
+    value: ''

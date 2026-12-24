@@ -1,0 +1,24 @@
+$kind: collection
+description: ""
+variables:
+  - key: bearer_token_0d3s
+    secret: true
+    disabled: false
+  - key: bearer_token_0wrm
+    secret: true
+    disabled: false
+  - key: bearer_token_1929
+    secret: true
+    disabled: false
+  - key: bearer_token_06if
+    secret: true
+    disabled: false
+  - key: bearer_token_0p1w
+    secret: true
+    disabled: false
+  - key: bearer_token_0vs2
+    secret: true
+    disabled: false
+  - key: bearer_token_18k8
+    secret: true
+    disabled: false

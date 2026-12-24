@@ -1,0 +1,6 @@
+$kind: http-request
+url: http://127.0.0.1:3000/api/v1/incidents/01a1eb26-e013-77d6-ac9f-f1f5c083cd73/investigations
+method: GET
+headers:
+  Authorization: "{{bearer_token_18k8}}"
+order: 6000

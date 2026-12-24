@@ -1,0 +1,13 @@
+$kind: http-request
+url: http://127.0.0.1:3000/api/v1/identity/users/01a1e87f-dfac-73db-a37a-0b3c62d3ac90
+method: PATCH
+headers:
+  Authorization: "{{bearer_token_0wrm}}"
+body:
+  type: json
+  content: "{\r
+
+    \    \"leadId\": \"01a1e87d-b1cc-771f-baff-942ab1771e30\"\r
+
+    }"
+order: 9000

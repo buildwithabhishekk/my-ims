@@ -1,0 +1,298 @@
+$kind: http-request
+url: http://127.0.0.1:3000/webhooks/alerts/0192b5e0-7c1a-7d2e-8f3b-4a5c6d7e8f90
+method: POST
+headers:
+  x-signature: "{{signature}}"
+  x-timestamp: "{{timestamp}}"
+body:
+  type: json
+  content: "\r
+
+    {\r
+
+    \  \"alerts\": [\r
+
+    \    {\r
+
+    \      \"eventId\": \"postman-prod-20261118-021\",\r
+
+    \      \"fingerprint\": \"postman-payment-processing-timeout\",\r
+
+    \      \"serviceId\": \"01a1e8a0-037d-722a-8ee0-9a8e813ec2cf\",\r
+
+    \      \"environment\": \"production\",\r
+
+    \      \"status\": \"FIRING\",\r
+
+    \      \"severity\": \"CRITICAL\",\r
+
+    \      \"name\": \"Payment processing timeout spike\",\r
+
+    \      \"summary\": \"Payment processing requests are timing out in 18% of attempts. The payment service is exceeding its 3-second response deadline, leaving transactions in an uncertain state.\",\r
+
+    \      \"startedAt\": \"2026-11-18T01:00:00.000Z\",\r
+
+    \      \"labels\": {\r
+
+    \        \"component\": \"payment-service\",\r
+
+    \        \"metric\": \"payment_timeout_rate\",\r
+
+    \        \"region\": \"ap-south-1\"\r
+
+    \      },\r
+
+    \      \"details\": {\r
+
+    \        \"observedValue\": \"18%\",\r
+
+    \        \"threshold\": \"2%\",\r
+
+    \        \"timeout\": \"3000ms\",\r
+
+    \        \"affectedTransactions\": 326\r
+
+    \      }\r
+
+    \    },\r
+
+    \    {\r
+
+    \      \"eventId\": \"postman-prod-20261118-022\",\r
+
+    \      \"fingerprint\": \"postman-kafka-consumer-offset-lag\",\r
+
+    \      \"serviceId\": \"01a1e8a0-037d-722a-8ee0-9a8e813ec2cf\",\r
+
+    \      \"environment\": \"production\",\r
+
+    \      \"status\": \"FIRING\",\r
+
+    \      \"severity\": \"HIGH\",\r
+
+    \      \"name\": \"Kafka consumer lag increasing\",\r
+
+    \      \"summary\": \"The event-processing consumer group is 125,000 messages behind the latest Kafka offsets, delaying downstream processing.\",\r
+
+    \      \"startedAt\": \"2026-11-18T01:02:00.000Z\",\r
+
+    \      \"labels\": {\r
+
+    \        \"component\": \"event-consumer\",\r
+
+    \        \"metric\": \"kafka_consumer_lag\",\r
+
+    \        \"consumerGroup\": \"incident-events\"\r
+
+    \      },\r
+
+    \      \"details\": {\r
+
+    \        \"observedValue\": 125000,\r
+
+    \        \"threshold\": 20000,\r
+
+    \        \"topic\": \"incident-events\",\r
+
+    \        \"consumerInstances\": 3\r
+
+    \      }\r
+
+    \    },\r
+
+    \    {\r
+
+    \      \"eventId\": \"postman-prod-20261118-023\",\r
+
+    \      \"fingerprint\": \"postman-jwt-signature-validation-failures\",\r
+
+    \      \"serviceId\": \"01a1e8a0-037d-722a-8ee0-9a8e813ec2cf\",\r
+
+    \      \"environment\": \"production\",\r
+
+    \      \"status\": \"FIRING\",\r
+
+    \      \"severity\": \"HIGH\",\r
+
+    \      \"name\": \"JWT validation failure spike\",\r
+
+    \      \"summary\": \"JWT signature validation failures have increased sharply across authenticated API requests, potentially indicating a signing-key mismatch or malformed token traffic.\",\r
+
+    \      \"startedAt\": \"2026-11-18T01:04:00.000Z\",\r
+
+    \      \"labels\": {\r
+
+    \        \"component\": \"authentication\",\r
+
+    \        \"metric\": \"jwt_validation_failure_rate\"\r
+
+    \      },\r
+
+    \      \"details\": {\r
+
+    \        \"observedValue\": \"16%\",\r
+
+    \        \"threshold\": \"3%\",\r
+
+    \        \"failedValidations\": 1840,\r
+
+    \        \"duration\": \"10m\"\r
+
+    \      }\r
+
+    \    },\r
+
+    \    {\r
+
+    \      \"eventId\": \"postman-prod-20261118-024\",\r
+
+    \      \"fingerprint\": \"postman-object-storage-upload-failures\",\r
+
+    \      \"serviceId\": \"01a1e8a0-037d-722a-8ee0-9a8e813ec2cf\",\r
+
+    \      \"environment\": \"production\",\r
+
+    \      \"status\": \"FIRING\",\r
+
+    \      \"severity\": \"MEDIUM\",\r
+
+    \      \"name\": \"Object storage upload failures\",\r
+
+    \      \"summary\": \"File uploads to object storage are failing in 12% of attempts, with the storage provider returning intermittent 503 responses.\",\r
+
+    \      \"startedAt\": \"2026-11-18T01:06:00.000Z\",\r
+
+    \      \"labels\": {\r
+
+    \        \"component\": \"file-storage\",\r
+
+    \        \"provider\": \"object-storage\",\r
+
+    \        \"metric\": \"upload_failure_rate\"\r
+
+    \      },\r
+
+    \      \"details\": {\r
+
+    \        \"observedValue\": \"12%\",\r
+
+    \        \"threshold\": \"2%\",\r
+
+    \        \"failedUploads\": 148,\r
+
+    \        \"providerStatus\": 503\r
+
+    \      }\r
+
+    \    },\r
+
+    \    {\r
+
+    \      \"eventId\": \"postman-prod-20261118-025\",\r
+
+    \      \"fingerprint\": \"postman-dns-resolution-failures\",\r
+
+    \      \"serviceId\": \"01a1e8a0-037d-722a-8ee0-9a8e813ec2cf\",\r
+
+    \      \"environment\": \"production\",\r
+
+    \      \"status\": \"FIRING\",\r
+
+    \      \"severity\": \"HIGH\",\r
+
+    \      \"name\": \"DNS resolution failures for upstream dependencies\",\r
+
+    \      \"summary\": \"DNS lookups for the identity and metadata dependencies are intermittently failing, preventing API instances from establishing upstream connections.\",\r
+
+    \      \"startedAt\": \"2026-11-18T01:08:00.000Z\",\r
+
+    \      \"labels\": {\r
+
+    \        \"component\": \"networking\",\r
+
+    \        \"metric\": \"dns_resolution_failure_rate\",\r
+
+    \        \"region\": \"ap-south-1\"\r
+
+    \      },\r
+
+    \      \"details\": {\r
+
+    \        \"observedValue\": \"9%\",\r
+
+    \        \"threshold\": \"1%\",\r
+
+    \        \"failedLookups\": 540,\r
+
+    \        \"affectedDependencies\": [\r
+
+    \          \"identity-service\",\r
+
+    \          \"metadata-service\"\r
+
+    \        ]\r
+
+    \      }\r
+
+    \    }\r
+
+    \  ]\r
+
+    }\r\n"
+scripts:
+  - type: beforeRequest
+    code: "\r
+
+      const CryptoJS = require('crypto-js');\r
+
+      \r
+
+      const timestamp = Math.floor(Date.now() / 1000).toString();\r
+
+      \r
+
+      const secret = pm.environment.get('alertSourceSecret');\r
+
+      const rawBody = pm.request.body?.raw;\r
+
+      \r
+
+      if (!secret) {\r
+
+      \    throw new Error(\r
+
+      \        'alertSourceSecret is missing from the active Postman environment'\r
+
+      \    );\r
+
+      }\r
+
+      \r
+
+      if (rawBody === undefined || rawBody === null) {\r
+
+      \    throw new Error(\r
+
+      \        'Request body is missing or not configured as raw'\r
+
+      \    );\r
+
+      }\r
+
+      \r
+
+      const message = `${timestamp}.${rawBody}`;\r
+
+      \r
+
+      const hash = CryptoJS.HmacSHA256(message, secret)\r
+
+      \    .toString(CryptoJS.enc.Hex);\r
+
+      \r
+
+      pm.environment.set('timestamp', timestamp);\r
+
+      pm.environment.set('signature', `sha256=${hash}`);\r\n"
+    language: text/javascript
+order: 4000

@@ -1,0 +1,21 @@
+$kind: http-request
+url: http://127.0.0.1:3000/api/v1/identity/users
+method: POST
+headers:
+  Authorization: "{{bearer_token_0wrm}}"
+body:
+  type: json
+  content: "{\r
+
+    \    \"email\": \"postman2@gmail.com\",\r
+
+    \    \"password\": \"12345678\",\r
+
+    \    \"name\": \"Ankur\",\r
+
+    \    \"teamId\": \"01a1e871-b819-7649-b19b-c81f8bc89b03\",\r
+
+    \    \"leadId\": \"01a1e87d-b1cc-771f-baff-942ab1771e30\"\r
+
+    }"
+order: 6000
