@@ -963,3 +963,13 @@ The API is aligned with the final Prisma schema. Remaining points, none of which
 | T4 | team deactivation nulls users' `teamId` and `leadId`; no restore on reactivation |
 
 No open items remain.
+
+---
+
+## 15. Webhook & External Monitor Notes (Synchronized)
+
+- **Route & Auth:** `POST /webhooks/alerts/:alertSourceId` is mounted outside `/api/v1` and authenticates via `X-Timestamp` (±300s), replay checks, and `X-Signature: sha256=<hex>` computed over `<timestamp>.<rawBody>` using the source's configured signing secret[cite: 12].
+- **Envelope & Batching:** Expects `{ "alerts": [ ... ] }` (1–100 items); per-item outcomes (`INCIDENT_CREATED`, `ALERT_GROUPED`, `DUPLICATE`, `SOURCE_RESOLVED_RECORDED`, `REJECTED`) are returned in order[cite: 12].
+- **Throttling & Headers:** Rate limits return `429 RATE_LIMITED` with `Retry-After`; `401 SOURCE_AUTH_FAILED` covers malformed IDs, inactive sources, and signature mismatches[cite: 12].
+
+--

@@ -1273,3 +1273,13 @@ Unauthorized investigation evidence access
 Duplicate investigation request
 Source alert resolution
 ```
+
+---
+
+## 22. Operational & Verification Notes (Synchronized)
+
+- **Edge & Async Boundaries:** Alert ingestion persists the alert, incident, audit trail, and outbox record before asynchronous triage, notifications, SLA evaluation, and postmortem drafting run in workers[cite: 20].
+- **Knowledge & Investigations:** Hybrid retrieval (`pgvector` + `tsvector`) and cost-gated investigations remain advisory and never mutate incident lifecycle state[cite: 16, 20].
+- **Load & Chaos Validation:** Performance targets (`NFR-004`–`NFR-006`) and fault-injection drills are validated against synthetic workloads and external health monitors without embedding environment IDs or secrets in tracked docs[cite: 20].
+
+--
