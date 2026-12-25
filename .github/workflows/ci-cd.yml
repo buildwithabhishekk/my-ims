@@ -1,0 +1,238 @@
+name: IMS Full-Stack CI/CD
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/ci-cd.yml'
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/ci-cd.yml'
+  workflow_dispatch:
+    inputs:
+      run_migrations:
+        description: 'Run prisma migrate deploy against RDS (requires DB_MIGRATE_URL secret)'
+        type: boolean
+        default: false
+      deploy_frontend_cli:
+        description: 'Also trigger Vercel CLI production deploy (requires VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ims-cicd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: ap-south-2
+  ECR_REPOSITORY: ims-backend
+  ECS_CLUSTER: ims-cluster
+  ECS_API_SERVICE: ims-api
+  ECS_WORKER_SERVICE: ims-worker
+
+jobs:
+  backend-verify:
+    name: Backend Typecheck, Lint, Unit & Integration Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: ims_test
+          POSTGRES_USER: ims_test
+          POSTGRES_PASSWORD: ims_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Run Prisma migrations on test DB
+        env:
+          DATABASE_URL: postgresql://ims_test:ims_test_password@127.0.0.1:5432/ims_test
+        run: npx prisma migrate deploy
+
+      - name: Integration tests
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://ims_test:ims_test_password@127.0.0.1:5432/ims_test
+          REDIS_URL: redis://127.0.0.1:6379
+        run: npm run test:int
+
+  frontend-verify:
+    name: Frontend Typecheck, Lint, Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run frontend tests (if configured)
+        run: |
+          if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+            npm test -- --watchAll=false 2>/dev/null || npm test
+          else
+            echo "No test script in frontend/package.json; skipping."
+          fi
+
+      - name: Build production bundle
+        run: npm run build
+
+  deploy-backend:
+    name: Deploy Backend to AWS ECS (ap-south-2)
+    needs: [backend-verify, frontend-verify]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up QEMU & Docker Buildx (ARM64)
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: linux/arm64
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push linux/arm64 image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker buildx build \
+            --platform linux/arm64 \
+            --file backend/Dockerfile \
+            --tag "${REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}" \
+            --tag "${REGISTRY}/${ECR_REPOSITORY}:latest" \
+            --push \
+            backend
+
+      - name: Optional Prisma migrate deploy
+        if: inputs.run_migrations && env.DB_MIGRATE_URL != ''
+        working-directory: backend
+        env:
+          DB_MIGRATE_URL: ${{ secrets.DB_MIGRATE_URL }}
+          DATABASE_URL: ${{ secrets.DB_MIGRATE_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Force new deployment on ECS API & Worker
+        run: |
+          aws ecs update-service \
+            --cluster "${ECS_CLUSTER}" \
+            --service "${ECS_API_SERVICE}" \
+            --force-new-deployment \
+            --region "${AWS_REGION}" >/dev/null
+          aws ecs update-service \
+            --cluster "${ECS_CLUSTER}" \
+            --service "${ECS_WORKER_SERVICE}" \
+            --force-new-deployment \
+            --region "${AWS_REGION}" >/dev/null
+
+      - name: Wait for ECS services to stabilize
+        run: |
+          aws ecs wait services-stable \
+            --cluster "${ECS_CLUSTER}" \
+            --services "${ECS_API_SERVICE}" "${ECS_WORKER_SERVICE}" \
+            --region "${AWS_REGION}"
+
+  deploy-frontend:
+    name: Optional Vercel CLI Frontend Deploy
+    needs: [backend-verify, frontend-verify]
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_frontend_cli
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Vercel CLI
+        run: npm i -g vercel@latest
+
+      - name: Pull Vercel environment & build
+        working-directory: frontend
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
