@@ -1,0 +1,300 @@
+{
+    "taskDefinitionArn": "arn:aws:ecs:ap-south-2:311752058283:task-definition/ims-worker:1",
+    "containerDefinitions": [
+        {
+            "name": "ims-worker",
+            "image": "311752058283.dkr.ecr.ap-south-2.amazonaws.com/ims-backend:latest",
+            "cpu": 0,
+            "portMappings": [],
+            "essential": true,
+            "command": [
+                "node",
+                "dist/worker.js"
+            ],
+            "environment": [
+                {
+                    "name": "OUTBOX_RETENTION_INTERVAL_MS",
+                    "value": "3600000"
+                },
+                {
+                    "name": "INVESTIGATION_RETENTION_INTERVAL_MS",
+                    "value": "3600000"
+                },
+                {
+                    "name": "SLA_SCAN_INTERVAL_MS",
+                    "value": "5000"
+                },
+                {
+                    "name": "KNOWLEDGE_STORAGE_DRIVER",
+                    "value": "s3"
+                },
+                {
+                    "name": "JOBS_RATE_NOTIFICATIONS_MAX",
+                    "value": "20"
+                },
+                {
+                    "name": "JOBS_EXECUTION_BACKOFF_CAP_MS",
+                    "value": "60000"
+                },
+                {
+                    "name": "JOBS_RATE_INVESTIGATION_MAX",
+                    "value": "5"
+                },
+                {
+                    "name": "WORKER_CONCURRENCY",
+                    "value": "10"
+                },
+                {
+                    "name": "JOBS_RATE_AI_TRIAGE_DURATION_MS",
+                    "value": "1000"
+                },
+                {
+                    "name": "KNOWLEDGE_S3_BUCKET",
+                    "value": "ims-knowledge-docs-buildwithabhishekk"
+                },
+                {
+                    "name": "OUTBOX_PUBLISH_BACKOFF_CAP_MS",
+                    "value": "60000"
+                },
+                {
+                    "name": "JOBS_RATE_SLA_ESCALATION_MAX",
+                    "value": "50"
+                },
+                {
+                    "name": "JOBS_RATE_KNOWLEDGE_SYNC_MAX",
+                    "value": "5"
+                },
+                {
+                    "name": "JOBS_RATE_KNOWLEDGE_SYNC_DURATION_MS",
+                    "value": "1000"
+                },
+                {
+                    "name": "JOBS_RATE_INVESTIGATION_DURATION_MS",
+                    "value": "1000"
+                },
+                {
+                    "name": "JOBS_RATE_AI_TRIAGE_MAX",
+                    "value": "10"
+                },
+                {
+                    "name": "JOBS_RATE_POSTMORTEM_DURATION_MS",
+                    "value": "1000"
+                },
+                {
+                    "name": "INVESTIGATION_COST_GATE_ENABLED",
+                    "value": "true"
+                },
+                {
+                    "name": "AI_PROVIDER",
+                    "value": "gemini"
+                },
+                {
+                    "name": "AI_REQUEST_TIMEOUT_MS",
+                    "value": "10000"
+                },
+                {
+                    "name": "LOG_LEVEL",
+                    "value": "info"
+                },
+                {
+                    "name": "OUTBOX_PUBLISH_BACKOFF_BASE_MS",
+                    "value": "1000"
+                },
+                {
+                    "name": "NOTIFICATION_SEND_TIMEOUT_MS",
+                    "value": "10000"
+                },
+                {
+                    "name": "INVESTIGATION_COST_GATE_DAILY_BUDGET_USD",
+                    "value": "5.0"
+                },
+                {
+                    "name": "NOTIFICATION_FROM_EMAIL",
+                    "value": "onboarding@resend.dev"
+                },
+                {
+                    "name": "OUTBOX_RELAY_POLL_INTERVAL_MS",
+                    "value": "1000"
+                },
+                {
+                    "name": "JOBS_EXECUTION_BACKOFF_BASE_MS",
+                    "value": "2000"
+                },
+                {
+                    "name": "JOBS_RATE_SLA_ESCALATION_DURATION_MS",
+                    "value": "1000"
+                },
+                {
+                    "name": "AWS_REGION",
+                    "value": "ap-south-2"
+                },
+                {
+                    "name": "OUTBOX_PROCESSING_WINDOW_MS",
+                    "value": "300000"
+                },
+                {
+                    "name": "PORT",
+                    "value": "3001"
+                },
+                {
+                    "name": "JOBS_RATE_POSTMORTEM_MAX",
+                    "value": "5"
+                },
+                {
+                    "name": "OUTBOX_CLAIM_LEASE_MS",
+                    "value": "30000"
+                },
+                {
+                    "name": "JOBS_EXECUTION_ATTEMPTS",
+                    "value": "5"
+                },
+                {
+                    "name": "OUTBOX_PUBLISH_TIMEOUT_MS",
+                    "value": "5000"
+                },
+                {
+                    "name": "DB_POOL_MAX",
+                    "value": "10"
+                },
+                {
+                    "name": "EMAIL_PROVIDER",
+                    "value": "resend"
+                },
+                {
+                    "name": "INVESTIGATION_RAG_ENABLED",
+                    "value": "true"
+                },
+                {
+                    "name": "CORS_ORIGINS",
+                    "value": "https://ims-placeholder.vercel.app"
+                },
+                {
+                    "name": "INVESTIGATION_RETENTION_BATCH_SIZE",
+                    "value": "100"
+                },
+                {
+                    "name": "OUTBOX_STALE_RECOVERY_INTERVAL_MS",
+                    "value": "30000"
+                },
+                {
+                    "name": "AI_NOOP_DELAY_MS",
+                    "value": "10"
+                },
+                {
+                    "name": "OUTBOX_RELAY_BATCH_SIZE",
+                    "value": "100"
+                },
+                {
+                    "name": "NODE_ENV",
+                    "value": "production"
+                },
+                {
+                    "name": "OUTBOX_RETENTION_WINDOW_MS",
+                    "value": "604800000"
+                },
+                {
+                    "name": "GEMINI_MODEL",
+                    "value": "gemini-2.5-flash"
+                },
+                {
+                    "name": "JOBS_RATE_NOTIFICATIONS_DURATION_MS",
+                    "value": "1000"
+                }
+            ],
+            "mountPoints": [],
+            "volumesFrom": [],
+            "secrets": [
+                {
+                    "name": "DATABASE_URL",
+                    "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:DATABASE_URL::"
+                },
+                {
+                    "name": "DIRECT_URL",
+                    "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:DIRECT_URL::"
+                },
+                {
+                    "name": "REDIS_URL",
+                    "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:REDIS_URL::"
+                },
+                {
+                    "name": "JWT_SECRET",
+                    "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:JWT_SECRET::"
+                },
+                {
+                    "name": "RESEND_API_KEY",
+                    "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:RESEND_API_KEY::"
+                },
+                {
+                    "name": "GEMINI_API_KEY",
+                    "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:GEMINI_API_KEY::"
+                }
+            ],
+            "stopTimeout": 60,
+            "logConfiguration": {
+                "logDriver": "awslogs",
+                "options": {
+                    "awslogs-group": "/ecs/ims-worker",
+                    "awslogs-region": "ap-south-2",
+                    "awslogs-stream-prefix": "ecs"
+                }
+            },
+            "systemControls": []
+        }
+    ],
+    "family": "ims-worker",
+    "taskRoleArn": "arn:aws:iam::311752058283:role/ims-worker-task-role",
+    "executionRoleArn": "arn:aws:iam::311752058283:role/ims-ecs-execution-role",
+    "networkMode": "awsvpc",
+    "revision": 1,
+    "volumes": [],
+    "status": "ACTIVE",
+    "requiresAttributes": [
+        {
+            "name": "com.amazonaws.ecs.capability.logging-driver.awslogs"
+        },
+        {
+            "name": "ecs.capability.execution-role-awslogs"
+        },
+        {
+            "name": "com.amazonaws.ecs.capability.ecr-auth"
+        },
+        {
+            "name": "com.amazonaws.ecs.capability.docker-remote-api.1.19"
+        },
+        {
+            "name": "ecs.capability.secrets.asm.environment-variables"
+        },
+        {
+            "name": "com.amazonaws.ecs.capability.task-iam-role"
+        },
+        {
+            "name": "ecs.capability.container-ordering"
+        },
+        {
+            "name": "ecs.capability.execution-role-ecr-pull"
+        },
+        {
+            "name": "com.amazonaws.ecs.capability.docker-remote-api.1.18"
+        },
+        {
+            "name": "ecs.capability.task-eni"
+        }
+    ],
+    "placementConstraints": [],
+    "compatibilities": [
+        "EC2",
+        "MANAGED_INSTANCES",
+        "FARGATE"
+    ],
+    "runtimePlatform": {
+        "cpuArchitecture": "ARM64",
+        "operatingSystemFamily": "LINUX"
+    },
+    "requiresCompatibilities": [
+        "FARGATE"
+    ],
+    "cpu": "512",
+    "memory": "1024",
+    "registeredAt": "2026-12-24T19:52:12.068000+05:30",
+    "registeredBy": "arn:aws:iam::311752058283:user/ims-deployer"
+}
