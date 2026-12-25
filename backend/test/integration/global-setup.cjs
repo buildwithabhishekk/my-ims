@@ -47,6 +47,12 @@ module.exports = async function globalSetup() {
   try {
     const { prepareTestDatabase } = require('../helpers/db-setup.ts');
     await prepareTestDatabase();
+  } catch (err) {
+    if (err instanceof AggregateError) {
+      const details = err.errors.map((e) => e.message || String(e)).join('; ');
+      throw new Error(`Integration globalSetup failed (${details})`, { cause: err });
+    }
+    throw err;
   } finally {
     Module._resolveFilename = originalResolve;
     if (originalTsHandler) {

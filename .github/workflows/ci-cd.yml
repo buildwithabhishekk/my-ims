@@ -105,16 +105,17 @@ jobs:
           REDIS_URL: 'redis://127.0.0.1:6379'
         run: npm test
 
-      - name: Run Prisma migrations on test DB
-        env:
-          DATABASE_URL: postgresql://ims_test:ims_test_password@127.0.0.1:5432/ims_test
-        run: npx prisma migrate deploy
-
       - name: Integration tests
         env:
           NODE_ENV: test
-          DATABASE_URL: postgresql://ims_test:ims_test_password@127.0.0.1:5432/ims_test
-          REDIS_URL: redis://127.0.0.1:6379
+          PORT: '3000'
+          CORS_ORIGINS: 'http://localhost:3000'
+          JWT_SECRET: 'ci-test-jwt-secret-minimum-32-chars-long'
+          TEST_DATABASE_URL: 'postgresql://ims_test:ims_test_password@127.0.0.1:5432/ims_test'
+          TEST_REDIS_URL: 'redis://127.0.0.1:6379/15'
+          DATABASE_URL: 'postgresql://ims_test:ims_test_password@127.0.0.1:5432/ims_test'
+          DIRECT_URL: 'postgresql://ims_test:ims_test_password@127.0.0.1:5432/ims_test'
+          REDIS_URL: 'redis://127.0.0.1:6379/15'
         run: npm run test:int
 
   frontend-verify:
