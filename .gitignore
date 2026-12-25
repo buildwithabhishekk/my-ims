@@ -19,3 +19,7 @@ load-tests/results/
 
 load-tests/.seed-manifest.json
 load-tests/results/
+
+aws.md
+loadtest.md
+interview-prep.md
