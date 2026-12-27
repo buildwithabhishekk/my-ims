@@ -28,6 +28,8 @@ import {
 import {
   createNoopEmailProvider,
   createNotificationProcessor,
+  createOutOfBandAdminNotifier,
+  createRedisEmailCircuitBreaker,
   createResendEmailProvider,
 } from '../modules/notifications/index.js';
 import { createKnowledgeSyncProcessor } from '../modules/knowledge/index.js';
@@ -53,12 +55,21 @@ export function startWorkers(): JobsRuntime {
           requestTimeoutMs: email.sendTimeoutMs,
         });
 
+  const emailCircuitBreaker =
+    email.provider === 'resend'
+      ? createRedisEmailCircuitBreaker({
+          providerName: 'resend',
+          alertSink: createOutOfBandAdminNotifier(),
+        })
+      : undefined;
+
   registerProcessor(
     QUEUES.NOTIFICATIONS,
     createNotificationProcessor({
       provider: emailProvider,
       processingWindowMs: jobs.processingWindowMs,
       maxAttempts: jobs.executionAttempts,
+      ...(emailCircuitBreaker ? { circuitBreaker: emailCircuitBreaker } : {}),
     }),
   );
 

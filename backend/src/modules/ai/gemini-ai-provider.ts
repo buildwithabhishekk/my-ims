@@ -1,10 +1,11 @@
+import { logger } from '../../shared/observability/logger.js';
 import {
   AiProviderError,
   type AiGenerateRequest,
   type AiGenerateResult,
   type AiProvider,
 } from './ai-provider.js';
-import { AI_MAX_RETRY_AFTER_MS, GEMINI_BASE_URL } from './ai.constants.js';
+import { AI_MAX_RETRY_AFTER_MS, GEMINI_BASE_URL, GEMINI_FALLBACK_MODELS } from './ai.constants.js';
 import { parseGeminiUsageMetadata, type GeminiUsageMetadata } from './usage/ai-usage.tracker.js';
 
 const MAX_RETRY_AFTER_MS = AI_MAX_RETRY_AFTER_MS;
@@ -13,6 +14,8 @@ export type GeminiConfig = {
   apiKey: string;
   model: string;
   requestTimeoutMs: number;
+  /** Optional override for backup models; defaults to `GEMINI_FALLBACK_MODELS` in `ai.constants.ts`. */
+  fallbackModels?: readonly string[];
 };
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -60,6 +63,30 @@ function usageMetadataOf(body: unknown): GeminiUsageMetadata | undefined {
   return raw as GeminiUsageMetadata;
 }
 
+/** Builds a deduplicated, ordered list starting with the configured primary model. */
+function buildModelChain(primaryModel: string, fallbackModels: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const chain: string[] = [];
+  for (const candidate of [primaryModel, ...fallbackModels]) {
+    const normalized = candidate.trim();
+    if (normalized.length > 0 && !seen.has(normalized)) {
+      seen.add(normalized);
+      chain.push(normalized);
+    }
+  }
+  return chain;
+}
+
+/**
+ * Only transient availability/quota failures or a `404` (unavailable/retired model id) should
+ * trigger model failover. Auth/config errors and `400` payload rejections fail immediately.
+ */
+function isFallbackEligible(error: AiProviderError): boolean {
+  if (error.kind === 'CONFIGURATION') return false;
+  if (error.kind === 'REJECTED') return error.statusCode === 404;
+  return true;
+}
+
 /**
  * Gemini `generateContent` (`POST /v1beta/models/<model>:generateContent`) over HTTPS with the
  * global `fetch`; no vendor SDK. The key travels only in the `x-goog-api-key` header. The task's
@@ -76,63 +103,110 @@ export function createGeminiAiProvider(
   config: GeminiConfig,
   fetchImpl: FetchLike = fetch,
 ): AiProvider {
-  const url = `${GEMINI_BASE_URL}/${encodeURIComponent(config.model)}:generateContent`;
+  const modelChain = buildModelChain(
+    config.model,
+    config.fallbackModels ?? GEMINI_FALLBACK_MODELS,
+  );
+
+  async function generateWithModel(
+    candidateModel: string,
+    request: AiGenerateRequest,
+  ): Promise<AiGenerateResult> {
+    const url = `${GEMINI_BASE_URL}/${encodeURIComponent(candidateModel)}:generateContent`;
+    const startedAtMs = Date.now();
+    let response: Response;
+    try {
+      response = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: request.instructions }] },
+          contents: [{ role: 'user', parts: [{ text: JSON.stringify(request.input) }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+        signal: AbortSignal.timeout(config.requestTimeoutMs),
+      });
+    } catch (error) {
+      throw new AiProviderError(isTimeout(error) ? 'TIMEOUT' : 'NETWORK');
+    }
+
+    const status = response.status;
+    if (status === 429)
+      throw new AiProviderError('RATE_LIMITED', status, retryAfterMsOf(response));
+    if (status === 408 || status >= 500) throw new AiProviderError('UNAVAILABLE', status);
+    if (status === 401 || status === 403) throw new AiProviderError('CONFIGURATION', status);
+    if (status === 400 && (await isInvalidApiKey(response))) {
+      throw new AiProviderError('CONFIGURATION', status);
+    }
+    if (status < 200 || status >= 300) throw new AiProviderError('REJECTED', status);
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (error) {
+      throw new AiProviderError(isTimeout(error) ? 'TIMEOUT' : 'UNAVAILABLE', status);
+    }
+    const reported = (body as { modelVersion?: unknown } | null)?.modelVersion;
+    const modelVersion =
+      typeof reported === 'string' && reported.length > 0 ? reported : candidateModel;
+    const usageMetadata = usageMetadataOf(body);
+
+    return {
+      text: textOf(body),
+      model: candidateModel,
+      // Gemini reports the exact version it served; fall back to the requested model id.
+      modelVersion,
+      ...(usageMetadata
+        ? {
+            usage: parseGeminiUsageMetadata(
+              modelVersion,
+              usageMetadata,
+              Date.now() - startedAtMs,
+            ),
+          }
+        : {}),
+    };
+  }
 
   return {
     async generate(request: AiGenerateRequest): Promise<AiGenerateResult> {
-      const startedAtMs = Date.now();
-      let response: Response;
-      try {
-        response = await fetchImpl(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: request.instructions }] },
-            contents: [{ role: 'user', parts: [{ text: JSON.stringify(request.input) }] }],
-            generationConfig: { responseMimeType: 'application/json' },
-          }),
-          signal: AbortSignal.timeout(config.requestTimeoutMs),
-        });
-      } catch (error) {
-        throw new AiProviderError(isTimeout(error) ? 'TIMEOUT' : 'NETWORK');
+      let lastError: AiProviderError | undefined;
+      for (let i = 0; i < modelChain.length; i++) {
+        const candidateModel = modelChain[i]!;
+        try {
+          const result = await generateWithModel(candidateModel, request);
+          if (i > 0) {
+            logger.info(
+              {
+                primaryModel: modelChain[0],
+                fallbackModel: candidateModel,
+                fallbackIndex: i,
+                outcome: 'model_fallback_succeeded',
+              },
+              'AI request succeeded via fallback model',
+            );
+          }
+          return result;
+        } catch (error) {
+          if (!(error instanceof AiProviderError)) throw error;
+          lastError = error;
+          const nextModel = modelChain[i + 1];
+          if (!isFallbackEligible(error) || nextModel === undefined) {
+            throw error;
+          }
+          logger.warn(
+            {
+              fromModel: candidateModel,
+              toModel: nextModel,
+              errorKind: error.kind,
+              statusCode: error.statusCode,
+              outcome: 'model_fallback',
+            },
+            'AI model failed; trying fallback model',
+          );
+        }
       }
-
-      const status = response.status;
-      if (status === 429)
-        throw new AiProviderError('RATE_LIMITED', status, retryAfterMsOf(response));
-      if (status === 408 || status >= 500) throw new AiProviderError('UNAVAILABLE', status);
-      if (status === 401 || status === 403) throw new AiProviderError('CONFIGURATION', status);
-      if (status === 400 && (await isInvalidApiKey(response))) {
-        throw new AiProviderError('CONFIGURATION', status);
-      }
-      if (status < 200 || status >= 300) throw new AiProviderError('REJECTED', status);
-
-      let body: unknown;
-      try {
-        body = await response.json();
-      } catch (error) {
-        throw new AiProviderError(isTimeout(error) ? 'TIMEOUT' : 'UNAVAILABLE', status);
-      }
-      const reported = (body as { modelVersion?: unknown } | null)?.modelVersion;
-      const modelVersion =
-        typeof reported === 'string' && reported.length > 0 ? reported : config.model;
-      const usageMetadata = usageMetadataOf(body);
-
-      return {
-        text: textOf(body),
-        model: config.model,
-        // Gemini reports the exact version it served; fall back to the requested model id.
-        modelVersion,
-        ...(usageMetadata
-          ? {
-              usage: parseGeminiUsageMetadata(
-                modelVersion,
-                usageMetadata,
-                Date.now() - startedAtMs,
-              ),
-            }
-          : {}),
-      };
+      throw lastError ?? new AiProviderError('UNAVAILABLE');
     },
   };
 }

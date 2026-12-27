@@ -1,4 +1,5 @@
 import { AiProviderError } from './ai-provider.js';
+import { GEMINI_FALLBACK_MODELS } from './ai.constants.js';
 import { createGeminiAiProvider } from './gemini-ai-provider.js';
 
 const CONFIG = { apiKey: 'AIza-secret-key', model: 'gemini-flash-test', requestTimeoutMs: 10000 };
@@ -176,5 +177,80 @@ describe('createGeminiAiProvider', () => {
     await ai.generate(REQUEST);
     expect(spy).toHaveBeenCalledWith(10000);
     spy.mockRestore();
+  });
+
+  it('fails over through GEMINI_FALLBACK_MODELS on 503/429/404 and reports the serving model and usage', async () => {
+    const calls: Call[] = [];
+    const ai = createGeminiAiProvider(
+      { apiKey: 'AIza-secret-key', model: 'gemini-2.5-flash', requestTimeoutMs: 10000 },
+      async (url, init) => {
+        calls.push({ url, init });
+        if (calls.length === 1) return json({}, 503);
+        if (calls.length === 2) return json({}, 429, { 'retry-after': '5' });
+        return json({
+          candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+          modelVersion: 'gemini-2.0-flash-001',
+          usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 500 },
+        });
+      },
+    );
+
+    const result = await ai.generate(REQUEST);
+
+    expect(calls.map((c) => c.url)).toEqual([
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
+    ]);
+    expect(result.model).toBe('gemini-2.0-flash');
+    expect(result.modelVersion).toBe('gemini-2.0-flash-001');
+    expect(result.usage?.model).toBe('gemini-2.0-flash-001');
+    expect(result.usage?.inputTokens).toBe(1000);
+    expect(result.usage?.outputTokens).toBe(500);
+  });
+
+  it('deduplicates the primary model when it already appears in GEMINI_FALLBACK_MODELS', async () => {
+    const calls: Call[] = [];
+    const ai = createGeminiAiProvider(
+      { apiKey: 'AIza-secret-key', model: GEMINI_FALLBACK_MODELS[0], requestTimeoutMs: 10000 },
+      async (url, init) => {
+        calls.push({ url, init });
+        return json({}, 503);
+      },
+    );
+
+    await expect(ai.generate(REQUEST)).rejects.toBeInstanceOf(AiProviderError);
+    expect(calls).toHaveLength(GEMINI_FALLBACK_MODELS.length);
+    expect(new Set(calls.map((c) => c.url)).size).toBe(GEMINI_FALLBACK_MODELS.length);
+  });
+
+  it('does not fail over to backup models on 401/403 CONFIGURATION or 400 REJECTED errors', async () => {
+    for (const status of [401, 403, 400] as const) {
+      const calls: Call[] = [];
+      const ai = createGeminiAiProvider(
+        { apiKey: 'AIza-secret-key', model: 'gemini-2.5-flash', requestTimeoutMs: 10000 },
+        async (url, init) => {
+          calls.push({ url, init });
+          return json({ error: { details: [] } }, status);
+        },
+      );
+      await expect(ai.generate(REQUEST)).rejects.toBeInstanceOf(AiProviderError);
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it('fails over on 404 when the primary model id is unavailable or deprecated', async () => {
+    const calls: Call[] = [];
+    const ai = createGeminiAiProvider(
+      { apiKey: 'AIza-secret-key', model: 'gemini-deprecated-model', requestTimeoutMs: 10000 },
+      async (url, init) => {
+        calls.push({ url, init });
+        if (calls.length === 1) return json({}, 404);
+        return json({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] });
+      },
+    );
+    const result = await ai.generate(REQUEST);
+    expect(calls).toHaveLength(2);
+    expect(result.model).toBe(GEMINI_FALLBACK_MODELS[0]);
   });
 });

@@ -5,6 +5,7 @@ export {
   type AiProvider,
   type AiProviderErrorKind,
 } from './ai-provider.js';
+export { GEMINI_FALLBACK_MODELS } from './ai.constants.js';
 export { FakeAiProvider } from './fake-ai-provider.js';
 export { createNoopAiProvider, type NoopAiProviderOptions } from './noop-ai-provider.js';
 export { createGeminiAiProvider, type GeminiConfig } from './gemini-ai-provider.js';

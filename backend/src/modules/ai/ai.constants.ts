@@ -8,6 +8,18 @@ export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
 
 export const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+/**
+ * Ordered backup Gemini models tried automatically when the primary model fails due to
+ * unavailability, rate limiting, timeouts, network errors, or 404 model unavailability.
+ * Kept in constants (not env) so every fallback model is pre-vetted for JSON schema compliance
+ * and accurate token pricing in `ai-usage.tracker.ts`.
+ */
+export const GEMINI_FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+] as const;
 export const AI_MAX_RETRY_AFTER_MS = 10 * MINUTE_MS;
 
 export const POSTMORTEM_TEXT_MAX = 20_000;

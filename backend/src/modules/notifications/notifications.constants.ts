@@ -33,3 +33,28 @@ export const LEGACY_ALERT_SOURCE_BLOCKED_EVENT = 'ALERT_SOURCE_BLOCKED';
 
 /** Persisted `providerResponse.reason` sentinel when zero active recipients resolve at send time. */
 export const NO_RECIPIENTS_REASON = 'NO_RECIPIENTS';
+
+/**
+ * Valkey-backed circuit breaker and out-of-band admin alerting defaults for email delivery.
+ * Kept in constants so outage protection activates automatically without extra required env vars.
+ */
+export const EMAIL_CIRCUIT_BREAKER = {
+  /** Retryable provider failures within `failureWindowMs` required to trip OPEN. */
+  failureThreshold: 5,
+  /** Rolling window for counting retryable provider failures (60 seconds). */
+  failureWindowMs: 60 * 1000,
+  /** Initial OPEN cooldown before permitting a single HALF_OPEN probe (60 seconds). */
+  baseOpenDurationMs: 60 * 1000,
+  /** Maximum escalated OPEN cooldown across consecutive failed probes (5 minutes). */
+  maxOpenDurationMs: 5 * 60 * 1000,
+  /** Atomic lease duration for the single HALF_OPEN probe across all worker replicas. */
+  probeLeaseMs: 30 * 1000,
+  /** Deferral delay for concurrent jobs while another replica holds the HALF_OPEN probe lock. */
+  halfOpenRetryAfterMs: 5 * 1000,
+  /** Minimum interval between repeated out-of-band admin alerts during one outage (15 minutes). */
+  alertCooldownMs: 15 * 60 * 1000,
+  /** HTTP timeout for optional out-of-band admin webhook notifications (5 seconds). */
+  adminWebhookTimeoutMs: 5 * 1000,
+  /** Valkey key namespace for circuit state, rolling failure count, probe lock, and alert lock. */
+  redisKeyPrefix: 'ims:cb:email',
+} as const;

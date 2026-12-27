@@ -10,6 +10,7 @@ import {
 } from '../../infra/jobs/index.js';
 import { logger } from '../../shared/observability/logger.js';
 import { isNotificationEventType, writesNotifiedEvent } from './catalog.js';
+import type { EmailCircuitBreaker } from './circuit-breaker.js';
 import { EmailProviderError, type EmailProvider, type EmailReceipt } from './email-provider.js';
 import {
   claimNotification,
@@ -35,6 +36,8 @@ export type DeliveryDeps = {
   /** Total execution attempts per job (SLICE-08); the last failed attempt ends in `FAILED`. */
   maxAttempts: number;
   now?: () => Date;
+  /** Optional distributed circuit breaker to stop retry storms and alert admins out-of-band. */
+  circuitBreaker?: EmailCircuitBreaker;
 };
 
 const uuid = z.uuid();
@@ -170,6 +173,7 @@ export function createNotificationProcessor(deps: DeliveryDeps): OutboxProcessor
     }
 
     const row = (await findNotification(db, notificationId))!;
+    let deferredByCircuit = false;
     try {
       const emails = await findRecipientEmails(db, row.recipients);
       if (emails.length === 0) {
@@ -193,12 +197,46 @@ export function createNotificationProcessor(deps: DeliveryDeps): OutboxProcessor
         alertSourceId: idOf(input.payload, 'alertSourceId'),
       });
       const { subject, text } = renderMessage(eventType, facts, detailsFromPayload(input.payload));
+
+      if (deps.circuitBreaker) {
+        const gate = await deps.circuitBreaker.beforeSend(clock().getTime());
+        if (!gate.allowed) {
+          deferredByCircuit = true;
+          await finishAttempt(db, notificationId, clock(), {
+            to: 'REQUESTED',
+            providerResponse: {
+              provider: 'circuit_breaker',
+              state: gate.state,
+              retryAfterMs: gate.retryAfterMs,
+              ...(gate.reason ? { reason: gate.reason } : {}),
+            },
+            countAttempt: false,
+          });
+          log.warn(
+            {
+              eventType: row.eventType,
+              attempt: input.attempt,
+              circuitState: gate.state,
+              retryAfterMs: gate.retryAfterMs,
+              outcome: 'deferred_circuit_open',
+            },
+            'Email provider circuit breaker is open; deferring notification delivery',
+          );
+          throw new RetryableJobError(
+            'SERVICE_UNAVAILABLE',
+            `Email provider circuit breaker is ${gate.state}; delivery deferred`,
+            gate.retryAfterMs,
+          );
+        }
+      }
+
       const receipt = await deps.provider.send({
         idempotencyKey: row.idempotencyKey,
         to: emails,
         subject,
         text,
       });
+      await deps.circuitBreaker?.recordSuccess(clock().getTime());
 
       await runInTransaction(async (tx) => {
         const changed = await finishAttempt(tx, notificationId, clock(), {
@@ -220,7 +258,34 @@ export function createNotificationProcessor(deps: DeliveryDeps): OutboxProcessor
         'Notification delivered',
       );
     } catch (error) {
+      if (deferredByCircuit) throw error;
+
       const { thrown, retryable, receipt } = describeFailure(error);
+      let retryError = thrown;
+      if (deps.circuitBreaker && error instanceof EmailProviderError) {
+        if (error.kind === 'CONFIGURATION') {
+          await deps.circuitBreaker.recordFailure(
+            { kind: error.kind, immediateTrip: true },
+            clock().getTime(),
+          );
+        } else if (error.retryable) {
+          const outcome = await deps.circuitBreaker.recordFailure(
+            { kind: error.kind },
+            clock().getTime(),
+          );
+          if (
+            outcome.tripped &&
+            outcome.openDurationMs !== undefined &&
+            thrown instanceof RetryableJobError
+          ) {
+            retryError = new RetryableJobError(
+              thrown.reason,
+              thrown.message,
+              Math.max(thrown.retryAfterMs ?? 0, outcome.openDurationMs),
+            );
+          }
+        }
+      }
       const willRetry = retryable && input.attempt < deps.maxAttempts;
       try {
         await finishAttempt(db, notificationId, clock(), {
@@ -240,7 +305,7 @@ export function createNotificationProcessor(deps: DeliveryDeps): OutboxProcessor
         },
         'Notification delivery attempt failed',
       );
-      throw thrown;
+      throw retryError;
     }
   };
 }

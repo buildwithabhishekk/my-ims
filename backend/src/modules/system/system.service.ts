@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RedriveError, redriveOutboxEvent } from '../../infra/jobs/index.js';
+import { readEmailCircuitSnapshot, type EmailCircuitSnapshot } from '../notifications/index.js';
 import {
   BadRequestError,
   ConflictError,
@@ -119,4 +120,9 @@ export async function redriveDeadLetterJob(
   } catch (error) {
     mapRedriveError(error);
   }
+}
+
+/** Returns the live distributed email circuit breaker state for the Admin Console. */
+export function getNotificationCircuitStatus(): Promise<EmailCircuitSnapshot> {
+  return readEmailCircuitSnapshot();
 }

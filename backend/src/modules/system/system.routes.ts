@@ -3,6 +3,7 @@ import { authenticate, requireRoles } from '../identity/index.js';
 import {
   getDeadIncidentJobs,
   getDeadNotificationJobs,
+  getNotificationCircuit,
   postRedriveDeadLetter,
 } from './system.controller.js';
 
@@ -13,6 +14,7 @@ export function createSystemRouter(): Router {
 
   router.get('/system/dead-letters/incidents', ...adminOnly, getDeadIncidentJobs);
   router.get('/system/dead-letters/notifications', ...adminOnly, getDeadNotificationJobs);
+  router.get('/system/notifications/circuit', ...adminOnly, getNotificationCircuit);
   router.post(
     '/system/dead-letters/:outboxEventId/redrive',
     ...adminOnly,
