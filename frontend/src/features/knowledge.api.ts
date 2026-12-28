@@ -159,14 +159,27 @@ export async function uploadFileToPresignedPost(
   }
   formData.append("file", file);
 
-  const response = await fetch(presigned.url, {
-    method: "POST",
-    body: formData,
-  });
+  let response: Response;
+  try {
+    response = await fetch(presigned.url, {
+      method: "POST",
+      body: formData,
+    });
+  } catch {
+    throw new Error(
+      `Direct S3 upload blocked by network/CORS while posting to ${presigned.url}. Ensure the S3 bucket CORS rule allows POST from ${window.location.origin} and AWS_REGION matches the bucket region.`,
+    );
+  }
 
   if (!response.ok) {
+    const rawBody = await response.text().catch(() => "");
+    const codeMatch = rawBody.match(/<Code>([^<]+)<\/Code>/);
+    const msgMatch = rawBody.match(/<Message>([^<]+)<\/Message>/);
+    const detail = [codeMatch?.[1], msgMatch?.[1]].filter(Boolean).join(": ");
     throw new Error(
-      `Direct S3 upload failed (HTTP ${response.status}). Verify S3 bucket CORS and policy limits.`,
+      detail
+        ? `Direct S3 upload failed (HTTP ${response.status} — ${detail}).`
+        : `Direct S3 upload failed (HTTP ${response.status}). Verify S3 bucket CORS, IAM s3:PutObject, and 10 MB policy limits.`,
     );
   }
 }

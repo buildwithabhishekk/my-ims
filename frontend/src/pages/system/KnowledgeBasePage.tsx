@@ -249,9 +249,14 @@ function UploadDocumentModal({
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+          <label
+            htmlFor="kb-upload-scope"
+            className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+          >
             <span>Scope</span>
             <select
+              id="kb-upload-scope"
+              name="scope"
               value={scope}
               onChange={(e) =>
                 handleScopeChange(e.target.value as KnowledgeScope)
@@ -263,9 +268,14 @@ function UploadDocumentModal({
             </select>
           </label>
 
-          <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+          <label
+            htmlFor="kb-upload-source-type"
+            className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+          >
             <span>Document Type</span>
             <select
+              id="kb-upload-source-type"
+              name="sourceType"
               value={sourceType}
               onChange={(e) =>
                 setSourceType(e.target.value as KnowledgeStorageSourceType)
@@ -282,9 +292,14 @@ function UploadDocumentModal({
         </div>
 
         {scope === "SERVICE" && (
-          <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+          <label
+            htmlFor="kb-upload-service"
+            className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+          >
             <span>Service</span>
             <select
+              id="kb-upload-service"
+              name="serviceId"
               value={serviceId}
               onChange={(e) => setServiceId(e.target.value)}
               className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-950"
@@ -299,9 +314,14 @@ function UploadDocumentModal({
           </label>
         )}
 
-        <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+        <label
+          htmlFor="kb-upload-file"
+          className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+        >
           <span>File (.md, .txt, .pdf, .docx — up to 10 MB)</span>
           <input
+            id="kb-upload-file"
+            name="file"
             type="file"
             accept=".md,.txt,.pdf,.docx"
             onChange={handleFileChange}
@@ -315,9 +335,14 @@ function UploadDocumentModal({
           )}
         </label>
 
-        <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+        <label
+          htmlFor="kb-upload-slug"
+          className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+        >
           <span>Document Slug (filename without extension)</span>
           <input
+            id="kb-upload-slug"
+            name="slug"
             type="text"
             value={slug}
             onChange={(e) => setSlug(e.target.value)}
@@ -441,9 +466,14 @@ function TextEditorForm({
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+        <label
+          htmlFor="kb-editor-scope"
+          className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+        >
           <span>Scope</span>
           <select
+            id="kb-editor-scope"
+            name="scope"
             disabled={isEditing}
             value={scope}
             onChange={(e) => {
@@ -460,9 +490,14 @@ function TextEditorForm({
           </select>
         </label>
 
-        <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+        <label
+          htmlFor="kb-editor-source-type"
+          className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+        >
           <span>Type</span>
           <select
+            id="kb-editor-source-type"
+            name="sourceType"
             disabled={isEditing}
             value={sourceType}
             onChange={(e) =>
@@ -478,9 +513,14 @@ function TextEditorForm({
           </select>
         </label>
 
-        <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+        <label
+          htmlFor="kb-editor-ext"
+          className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+        >
           <span>Format</span>
           <select
+            id="kb-editor-ext"
+            name="ext"
             disabled={isEditing}
             value={ext}
             onChange={(e) => setExt(e.target.value as EditableDocExt)}
@@ -497,9 +537,14 @@ function TextEditorForm({
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {scope === "SERVICE" && (
-          <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+          <label
+            htmlFor="kb-editor-service"
+            className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+          >
             <span>Service</span>
             <select
+              id="kb-editor-service"
+              name="serviceId"
               disabled={isEditing}
               value={serviceId}
               onChange={(e) => setServiceId(e.target.value)}
@@ -515,9 +560,14 @@ function TextEditorForm({
           </label>
         )}
 
-        <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+        <label
+          htmlFor="kb-editor-slug"
+          className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+        >
           <span>Slug</span>
           <input
+            id="kb-editor-slug"
+            name="slug"
             disabled={isEditing}
             type="text"
             value={slug}
@@ -528,7 +578,10 @@ function TextEditorForm({
         </label>
       </div>
 
-      <label className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300">
+      <label
+        htmlFor="kb-editor-content"
+        className="block space-y-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+      >
         <div className="flex items-center justify-between">
           <span>Content ({ext === ".md" ? "Markdown" : "Plain Text"})</span>
           <span
@@ -542,6 +595,8 @@ function TextEditorForm({
           </span>
         </div>
         <textarea
+          id="kb-editor-content"
+          name="content"
           value={content}
           onChange={(e) => setContent(e.target.value)}
           rows={14}
@@ -795,6 +850,8 @@ const KnowledgeBasePage = () => {
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gray-200 bg-white p-3.5 text-xs dark:border-gray-800 dark:bg-gray-900">
         <select
+          id="kb-filter-service"
+          name="serviceFilter"
           aria-label="Filter by service"
           value={serviceFilter}
           onChange={(e) => setServiceFilter(e.target.value)}
@@ -809,6 +866,8 @@ const KnowledgeBasePage = () => {
         </select>
 
         <select
+          id="kb-filter-source-type"
+          name="sourceTypeFilter"
           aria-label="Filter by source type"
           value={sourceTypeFilter}
           onChange={(e) =>
@@ -825,6 +884,8 @@ const KnowledgeBasePage = () => {
         </select>
 
         <select
+          id="kb-filter-sync-status"
+          name="syncStatusFilter"
           aria-label="Filter by sync status"
           value={syncStatusFilter}
           onChange={(e) =>
@@ -840,8 +901,13 @@ const KnowledgeBasePage = () => {
           ))}
         </select>
 
-        <label className="ml-auto inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+        <label
+          htmlFor="kb-filter-postmortems"
+          className="ml-auto inline-flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300"
+        >
           <input
+            id="kb-filter-postmortems"
+            name="includePostmortems"
             type="checkbox"
             checked={includePostmortems}
             onChange={(e) => setIncludePostmortems(e.target.checked)}
