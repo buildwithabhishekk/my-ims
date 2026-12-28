@@ -23,3 +23,10 @@ load-tests/results/
 aws.md
 loadtest.md
 interview-prep.md
+*.patch
+trust.json
+cors.json
+deploy/aws/*.local.json
+deploy/aws/*.env
+deploy/aws/*.pem
+deploy/*.json

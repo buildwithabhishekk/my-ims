@@ -10,12 +10,12 @@
     "cpuArchitecture": "ARM64",
     "operatingSystemFamily": "LINUX"
   },
-  "executionRoleArn": "arn:aws:iam::311752058283:role/ims-ecs-execution-role",
-  "taskRoleArn": "arn:aws:iam::311752058283:role/ims-api-task-role",
+  "executionRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/ims-ecs-execution-role",
+  "taskRoleArn": "arn:aws:iam::<ACCOUNT_ID>:role/ims-api-task-role",
   "containerDefinitions": [
     {
       "name": "ims-api",
-      "image": "311752058283.dkr.ecr.ap-south-2.amazonaws.com/ims-backend:latest",
+      "image": "<ACCOUNT_ID>.dkr.ecr.ap-south-2.amazonaws.com/ims-backend:latest",
       "essential": true,
       "portMappings": [
         {
@@ -73,19 +73,19 @@
       "secrets": [
         {
           "name": "DATABASE_URL",
-          "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:DATABASE_URL::"
+          "valueFrom": "arn:aws:secretsmanager:ap-south-2:<ACCOUNT_ID>:secret:ims/prod/secrets-<SECRET_SUFFIX>:DATABASE_URL::"
         },
         {
           "name": "DIRECT_URL",
-          "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:DIRECT_URL::"
+          "valueFrom": "arn:aws:secretsmanager:ap-south-2:<ACCOUNT_ID>:secret:ims/prod/secrets-<SECRET_SUFFIX>:DIRECT_URL::"
         },
         {
           "name": "REDIS_URL",
-          "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:REDIS_URL::"
+          "valueFrom": "arn:aws:secretsmanager:ap-south-2:<ACCOUNT_ID>:secret:ims/prod/secrets-<SECRET_SUFFIX>:REDIS_URL::"
         },
         {
           "name": "JWT_SECRET",
-          "valueFrom": "arn:aws:secretsmanager:ap-south-2:311752058283:secret:ims/prod/secrets-PfovRb:JWT_SECRET::"
+          "valueFrom": "arn:aws:secretsmanager:ap-south-2:<ACCOUNT_ID>:secret:ims/prod/secrets-<SECRET_SUFFIX>:JWT_SECRET::"
         }
       ],
       "logConfiguration": {
