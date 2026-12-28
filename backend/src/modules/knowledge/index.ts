@@ -3,6 +3,7 @@ import { findReviewedPostmortemIds, getKnowledgeIndexStats } from './knowledge.r
 import { syncReviewedPostmortem, type PostmortemSyncResult } from './knowledge.sync.service.js';
 
 export { createKnowledgeSyncProcessor } from './knowledge.processor.js';
+export { createKnowledgeRouter } from './knowledge.routes.js';
 export {
   deleteKnowledgeDocument,
   reconcileAllStorageDocuments,

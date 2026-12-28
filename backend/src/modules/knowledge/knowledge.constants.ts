@@ -25,3 +25,17 @@ export const DEFAULT_RRF_K = 60;
 export const DEFAULT_SAME_SERVICE_BOOST = 1.25;
 export const DEFAULT_MIN_COSINE_SIMILARITY = 0.4;
 export const DEFAULT_MIN_FTS_RANK = 0.05;
+
+export const KNOWLEDGE_ADMIN_LIST_DEFAULT_LIMIT = 50;
+export const KNOWLEDGE_ADMIN_LIST_MAX_LIMIT = 100;
+export const KNOWLEDGE_PRESIGN_UPLOAD_EXPIRES_SECONDS = 300;
+export const KNOWLEDGE_PRESIGN_DOWNLOAD_EXPIRES_SECONDS = 300;
+
+export const KNOWLEDGE_CONTENT_TYPE_BY_EXT = {
+  '.md': 'text/markdown',
+  '.txt': 'text/plain',
+  '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+} as const;
+
+export const EDITABLE_KNOWLEDGE_EXTENSIONS = new Set<string>(['.md', '.txt']);

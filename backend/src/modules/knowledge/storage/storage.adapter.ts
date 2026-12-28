@@ -1,9 +1,13 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
+import { createPresignedPost } from '@aws-sdk/s3-presigned-post';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -17,16 +21,47 @@ export { MAX_DOC_BYTES };
 export type ObjectHeadResult =
   { deleted: true } | { deleted: false; etag: string; versionId?: string; contentLength: number };
 
-// Defines the drop-in storage contract so LocalFS and AWS S3 swap with zero sync-logic changes.
+export interface PutObjectResult {
+  etag: string;
+  versionId?: string;
+}
+
+export interface PresignedUploadPost {
+  url: string;
+  fields: Record<string, string>;
+}
+
+// Defines the drop-in read contract used by sync workers and test fakes.
 export interface KnowledgeStorageAdapter {
   headObject(key: string): Promise<ObjectHeadResult>;
   downloadObject(key: string, versionId?: string): Promise<Buffer>;
   listKeys(prefix?: string): Promise<string[]>;
 }
 
+// Extended write/presign contract implemented by LocalFsStorageAdapter and S3StorageAdapter for Admin management.
+export interface WritableKnowledgeStorageAdapter extends KnowledgeStorageAdapter {
+  readonly driver: 'local' | 's3';
+  putObject(key: string, body: Buffer, contentType: string): Promise<PutObjectResult>;
+  deleteObject(key: string): Promise<void>;
+  createPresignedUpload?(input: {
+    key: string;
+    contentType: string;
+    maxBytes: number;
+    expiresInSeconds: number;
+  }): Promise<PresignedUploadPost>;
+  createPresignedDownload?(key: string, expiresInSeconds: number): Promise<string>;
+}
+
 /** Minimal S3 client surface so unit tests can inject a lightweight mock without AWS SDK internals. */
 export interface S3ClientLike {
-  send(command: HeadObjectCommand | GetObjectCommand | ListObjectsV2Command): Promise<unknown>;
+  send(
+    command:
+      | HeadObjectCommand
+      | GetObjectCommand
+      | ListObjectsV2Command
+      | PutObjectCommand
+      | DeleteObjectCommand,
+  ): Promise<unknown>;
 }
 
 export interface S3StorageAdapterOptions {
@@ -89,7 +124,8 @@ function isS3NotFound(err: unknown): boolean {
 }
 
 /** Local filesystem mirror of the S3 bucket for zero-cost local development and testing. */
-export class LocalFsStorageAdapter implements KnowledgeStorageAdapter {
+export class LocalFsStorageAdapter implements WritableKnowledgeStorageAdapter {
+  readonly driver = 'local' as const;
   private readonly rootDir: string;
 
   /**
@@ -189,10 +225,38 @@ export class LocalFsStorageAdapter implements KnowledgeStorageAdapter {
     await walk(startDir);
     return keys;
   }
+
+  /** Writes a document atomically inside the sandboxed local root directory. */
+  async putObject(key: string, body: Buffer): Promise<PutObjectResult> {
+    if (body.byteLength === 0) {
+      throw new Error('Document body must not be empty');
+    }
+    if (body.byteLength > MAX_DOC_BYTES) {
+      throw new Error(`Document exceeds 10MB cap (${body.byteLength} bytes): ${key}`);
+    }
+    const filePath = this.resolveSafePath(key);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, body);
+    const stat = await fs.stat(filePath);
+    const etag = crypto.createHash('sha256').update(body).digest('hex');
+    return { etag, versionId: `local-${Math.trunc(stat.mtimeMs)}` };
+  }
+
+  /** Removes a document from the sandboxed local root directory (idempotent on ENOENT). */
+  async deleteObject(key: string): Promise<void> {
+    const filePath = this.resolveSafePath(key);
+    try {
+      await fs.unlink(filePath);
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return;
+      throw err;
+    }
+  }
 }
 
 /** Amazon S3 storage adapter using the ECS task IAM role (no static AWS keys required). */
-export class S3StorageAdapter implements KnowledgeStorageAdapter {
+export class S3StorageAdapter implements WritableKnowledgeStorageAdapter {
+  readonly driver = 's3' as const;
   private readonly bucket: string;
   private readonly client: S3ClientLike;
 
@@ -287,15 +351,82 @@ export class S3StorageAdapter implements KnowledgeStorageAdapter {
 
     return keys;
   }
+
+  async putObject(key: string, body: Buffer, contentType: string): Promise<PutObjectResult> {
+    if (body.byteLength === 0) {
+      throw new Error('Document body must not be empty');
+    }
+    if (body.byteLength > MAX_DOC_BYTES) {
+      throw new Error(`Document exceeds 10MB cap (${body.byteLength} bytes): ${key}`);
+    }
+    const safeKey = normalizeS3Key(key);
+    const res = (await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: safeKey,
+        Body: body,
+        ContentType: contentType,
+      }),
+    )) as { ETag?: string; VersionId?: string };
+    const etag = (res.ETag ?? '').replace(/^"+|"+$/g, '');
+    return {
+      etag,
+      ...(res.VersionId ? { versionId: res.VersionId } : {}),
+    };
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    const safeKey = normalizeS3Key(key);
+    await this.client.send(
+      new DeleteObjectCommand({
+        Bucket: this.bucket,
+        Key: safeKey,
+      }),
+    );
+  }
+
+  /**
+   * Signs an S3 Presigned POST policy enforcing exact key, byte-length range, and Content-Type
+   * directly at S3 so binary uploads (.pdf/.docx) never buffer in Express memory.
+   */
+  async createPresignedUpload(input: {
+    key: string;
+    contentType: string;
+    maxBytes: number;
+    expiresInSeconds: number;
+  }): Promise<PresignedUploadPost> {
+    const safeKey = normalizeS3Key(input.key);
+    const { url, fields } = await createPresignedPost(this.client as unknown as S3Client, {
+      Bucket: this.bucket,
+      Key: safeKey,
+      Conditions: [
+        ['content-length-range', 1, Math.min(input.maxBytes, MAX_DOC_BYTES)],
+        ['eq', '$Content-Type', input.contentType],
+      ],
+      Fields: { 'Content-Type': input.contentType },
+      Expires: input.expiresInSeconds,
+    });
+    return { url, fields };
+  }
+
+  /** Signs a short-lived GET URL for downloading an existing S3 knowledge document directly. */
+  async createPresignedDownload(key: string, expiresInSeconds: number): Promise<string> {
+    const safeKey = normalizeS3Key(key);
+    return getSignedUrl(
+      this.client as unknown as S3Client,
+      new GetObjectCommand({ Bucket: this.bucket, Key: safeKey }),
+      { expiresIn: expiresInSeconds },
+    );
+  }
 }
 
-let cachedAdapter: KnowledgeStorageAdapter | null = null;
+let cachedAdapter: WritableKnowledgeStorageAdapter | null = null;
 
 /**
- * Returns the singleton KnowledgeStorageAdapter selected by `KNOWLEDGE_STORAGE_DRIVER`.
+ * Returns the singleton WritableKnowledgeStorageAdapter selected by `KNOWLEDGE_STORAGE_DRIVER`.
  * - Supports `local` (default) and `s3` (requires `KNOWLEDGE_S3_BUCKET`).
  */
-export function getKnowledgeStorageAdapter(): KnowledgeStorageAdapter {
+export function getKnowledgeStorageAdapter(): WritableKnowledgeStorageAdapter {
   if (cachedAdapter) return cachedAdapter;
   const driver = (process.env.KNOWLEDGE_STORAGE_DRIVER ?? 'local').toLowerCase();
   if (driver === 'local') {

@@ -158,4 +158,22 @@ describe('S3StorageAdapter', () => {
     expect(await adapter.listKeys('shared/')).toEqual(['shared/SOP/a.md', 'shared/SOP/b.md']);
     await expect(adapter.headObject('../escape.md')).rejects.toThrow(/Path traversal rejected/);
   });
+
+  it('supports putObject and deleteObject with size and traversal guardrails', async () => {
+    const key = `services/${SERVICE_ID}/RUNBOOK/restart.md`;
+    const send = jest.fn<ReturnType<S3ClientLike['send']>, Parameters<S3ClientLike['send']>>()
+      .mockResolvedValueOnce({ ETag: '"put-etag"', VersionId: 'v2' })
+      .mockResolvedValueOnce({});
+
+    const adapter = new S3StorageAdapter({ bucket: 'ims-kb-test', client: { send } });
+    const put = await adapter.putObject(key, Buffer.from('# Restart Guide', 'utf8'), 'text/markdown');
+    expect(put).toEqual({ etag: 'put-etag', versionId: 'v2' });
+
+    await adapter.deleteObject(key);
+    expect(send).toHaveBeenCalledTimes(2);
+    await expect(adapter.putObject(key, Buffer.alloc(0), 'text/markdown')).rejects.toThrow(
+      /must not be empty/,
+    );
+    await expect(adapter.deleteObject('../escape.md')).rejects.toThrow(/Path traversal rejected/);
+  });
 });

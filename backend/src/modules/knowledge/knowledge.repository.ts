@@ -1,4 +1,4 @@
-import type { KnowledgeSourceType } from '../../generated/prisma/client.js'; // <-- use `index.js` if Prisma 6
+import type { KnowledgeSourceType, KnowledgeSyncStatus } from '../../generated/prisma/client.js'; // <-- use `index.js` if Prisma 6
 import type { Db } from './transaction.js';
 
 // Row shape returned when loading existing chunk vectors for contentHash diffing.
@@ -328,4 +328,113 @@ export async function getKnowledgeIndexStats(db: Db): Promise<KnowledgeIndexStat
     FROM "KnowledgeChunk"
   `;
   return rows[0] ?? { docs: 0n, chunks: 0n, embedded: 0n, fts: 0n };
+}
+
+export interface ListKnowledgeDocumentsFilter {
+  serviceId?: string;
+  sourceType?: KnowledgeSourceType;
+  syncStatus?: KnowledgeSyncStatus;
+  includePostmortems: boolean;
+  limit: number;
+}
+
+/** Lists KnowledgeDocument rows with optional service, sourceType, and syncStatus filters for Admins. */
+export function listKnowledgeDocuments(db: Db, filter: ListKnowledgeDocumentsFilter) {
+  return db.knowledgeDocument.findMany({
+    where: {
+      ...(filter.serviceId ? { serviceId: filter.serviceId } : {}),
+      ...(filter.sourceType
+        ? { sourceType: filter.sourceType }
+        : filter.includePostmortems
+          ? {}
+          : { sourceType: { not: 'POSTMORTEM' } }),
+      ...(filter.syncStatus ? { syncStatus: filter.syncStatus } : {}),
+    },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    take: filter.limit,
+    select: {
+      id: true,
+      sourceType: true,
+      sourceKey: true,
+      title: true,
+      serviceId: true,
+      syncStatus: true,
+      version: true,
+      chunkCount: true,
+      lastError: true,
+      lastSyncedAt: true,
+      createdAt: true,
+      updatedAt: true,
+      service: { select: { id: true, name: true } },
+    },
+  });
+}
+
+/** Loads one KnowledgeDocument by UUID for Admin content viewing, download, or deletion. */
+export function findKnowledgeDocumentById(db: Db, id: string) {
+  return db.knowledgeDocument.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      sourceType: true,
+      sourceKey: true,
+      title: true,
+      serviceId: true,
+      syncStatus: true,
+      etag: true,
+      s3VersionId: true,
+      version: true,
+      chunkCount: true,
+      lastError: true,
+      lastSyncedAt: true,
+      updatedAt: true,
+      service: { select: { id: true, name: true } },
+    },
+  });
+}
+
+/** Ensures a `PENDING` KnowledgeDocument placeholder exists immediately when an upload/edit is queued. */
+export function upsertPendingStorageDocument(
+  db: Db,
+  input: {
+    sourceType: KnowledgeSourceType;
+    sourceKey: string;
+    serviceId: string | null;
+    title: string;
+    etag?: string | null;
+    s3VersionId?: string | null;
+  },
+) {
+  return db.knowledgeDocument.upsert({
+    where: {
+      sourceType_sourceKey: {
+        sourceType: input.sourceType,
+        sourceKey: input.sourceKey,
+      },
+    },
+    create: {
+      sourceType: input.sourceType,
+      sourceKey: input.sourceKey,
+      serviceId: input.serviceId,
+      title: input.title,
+      etag: input.etag ?? null,
+      s3VersionId: input.s3VersionId ?? null,
+      syncStatus: 'PENDING',
+      lastError: null,
+    },
+    update: {
+      syncStatus: 'PENDING',
+      lastError: null,
+    },
+    select: { id: true },
+  });
+}
+
+/** Marks a KnowledgeDocument as `DELETED` immediately while async chunk deletion runs in the worker. */
+export function markDocumentPendingDelete(db: Db, id: string) {
+  return db.knowledgeDocument.update({
+    where: { id },
+    data: { syncStatus: 'DELETED', lastError: null },
+    select: { id: true },
+  });
 }
