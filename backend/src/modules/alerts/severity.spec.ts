@@ -1,4 +1,4 @@
-import { resolveInitialSeverity } from './severity.js';
+import { isHigherSeverity, resolveInitialSeverity, resolveMappedSeverity } from './severity.js';
 
 const DEFAULT_CONFIG = {
   signingSecret: 'secret',
@@ -52,5 +52,21 @@ describe('resolveInitialSeverity', () => {
     expect(resolveInitialSeverity(config, 'critical', 'P1')).toBe('P1');
     expect(resolveInitialSeverity(config, 'high', 'P1')).toBe('P1');
     expect(resolveInitialSeverity(config, 'info', 'P1')).toBe('P3');
+  });
+});
+
+describe('resolveMappedSeverity & isHigherSeverity', () => {
+  it('returns null when sourceSeverity is absent or unrecognized instead of falling back', () => {
+    expect(resolveMappedSeverity(DEFAULT_CONFIG, 'critical')).toBe('P0');
+    expect(resolveMappedSeverity(DEFAULT_CONFIG, 'unknown')).toBeNull();
+    expect(resolveMappedSeverity(DEFAULT_CONFIG, null)).toBeNull();
+    expect(resolveMappedSeverity({}, 'critical')).toBeNull();
+  });
+
+  it('orders severities monotonically P0 > P1 > P2 > P3', () => {
+    expect(isHigherSeverity('P0', 'P1')).toBe(true);
+    expect(isHigherSeverity('P1', 'P3')).toBe(true);
+    expect(isHigherSeverity('P1', 'P1')).toBe(false);
+    expect(isHigherSeverity('P2', 'P0')).toBe(false);
   });
 });

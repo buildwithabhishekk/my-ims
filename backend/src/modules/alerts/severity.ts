@@ -23,6 +23,31 @@ function readMapping(configuration: Record<string, unknown>): Map<string, Severi
   return mapping;
 }
 
+const SEVERITY_RANK: Record<Severity, number> = {
+  P0: 0,
+  P1: 1,
+  P2: 2,
+  P3: 3,
+};
+
+/**
+ * Returns the explicitly mapped severity from `configuration.severityMapping` for `sourceSeverity`
+ * (case-insensitive, otherwise exact), or `null` when absent/unrecognized. Used to distinguish a
+ * real producer severity signal from a `service.defaultSeverity` fallback during alert grouping.
+ */
+export function resolveMappedSeverity(
+  configuration: Record<string, unknown>,
+  sourceSeverity: string | null,
+): Severity | null {
+  if (sourceSeverity === null) return null;
+  return readMapping(configuration).get(sourceSeverity.toLowerCase()) ?? null;
+}
+
+/** Returns true iff `candidate` is strictly more severe than `current` (`P0 > P1 > P2 > P3`). */
+export function isHigherSeverity(candidate: Severity, current: Severity): boolean {
+  return SEVERITY_RANK[candidate] < SEVERITY_RANK[current];
+}
+
 /**
  * Initial severity: the source's mapping applied to `sourceSeverity` (case-insensitive, otherwise
  * exact); an unrecognized or absent value, or a source without a mapping, uses the service default.
@@ -32,6 +57,5 @@ export function resolveInitialSeverity(
   sourceSeverity: string | null,
   defaultSeverity: Severity,
 ): Severity {
-  if (sourceSeverity === null) return defaultSeverity;
-  return readMapping(configuration).get(sourceSeverity.toLowerCase()) ?? defaultSeverity;
+  return resolveMappedSeverity(configuration, sourceSeverity) ?? defaultSeverity;
 }

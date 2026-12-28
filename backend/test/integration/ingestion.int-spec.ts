@@ -150,18 +150,28 @@ describe('W1 ingestion · incident creation', () => {
     const outbox = await db().outboxEvent.findMany({ orderBy: { eventType: 'asc' } });
     expect(outbox.map((e) => e.eventType)).toEqual([
       'ALERT_TRIAGE_REQUESTED',
+      'NOTIFICATION_REQUESTED',
       'SLA_EVALUATION_REQUESTED',
     ]);
-    expect(outbox.map((e) => e.status)).toEqual(['PENDING', 'PENDING']);
+    expect(outbox.map((e) => e.status)).toEqual(['PENDING', 'PENDING', 'PENDING']);
     expect(outbox[0]!.payload).toEqual({
       alertId: alert.id,
       incidentId: incident.id,
       requestId: 'req-create-1',
     });
-    expect(outbox[1]!.payload).toEqual({ incidentId: incident.id, requestId: 'req-create-1' });
-    expect(outbox.map((e) => queueForEvent(e.eventType))).toEqual(['ai-triage', 'sla-escalation']);
+    expect(outbox[1]!.payload).toMatchObject({
+      kind: 'INCIDENT_CREATED',
+      incidentId: incident.id,
+      requestId: 'req-create-1',
+    });
+    expect(outbox[2]!.payload).toEqual({ incidentId: incident.id, requestId: 'req-create-1' });
+    expect(outbox.map((e) => queueForEvent(e.eventType))).toEqual([
+      'ai-triage',
+      'notifications',
+      'sla-escalation',
+    ]);
     expect(await db().outboxEvent.count({ where: { eventType: 'NOTIFICATION_REQUESTED' } })).toBe(
-      0,
+      1,
     );
   });
 
@@ -446,7 +456,7 @@ describe('W1 ingestion · deduplication', () => {
     expect(new Set(outcomes.map((r) => r.incidentId)).size).toBe(1);
     expect(new Set(outcomes.map((r) => r.alertId)).size).toBe(1);
 
-    expect(await counts()).toEqual({ incidents: 1, alerts: 1, audit: 2 + 7, outbox: 2 });
+    expect(await counts()).toEqual({ incidents: 1, alerts: 1, audit: 2 + 7, outbox: 3 });
     expect(await db().auditEvent.count({ where: { eventType: 'ALERT_DUPLICATE' } })).toBe(7);
   });
 
@@ -468,7 +478,7 @@ describe('W1 ingestion · deduplication', () => {
       error: null,
     });
     // The aborted attempt rolled back its incident, alert, audit events and outbox rows.
-    expect(await counts()).toEqual({ incidents: 1, alerts: 1, audit: 2 + 1, outbox: 2 });
+    expect(await counts()).toEqual({ incidents: 1, alerts: 1, audit: 2 + 1, outbox: 3 });
   });
 
   it('creates a new incident once the earlier one is resolved and its key cleared', async () => {
@@ -490,11 +500,104 @@ describe('W1 ingestion · deduplication', () => {
 
     const alerts = await db().alert.findMany({ where: { sourceEventId: 'recurring' } });
     expect(alerts).toHaveLength(2);
-    expect(await db().outboxEvent.count()).toBe(4);
+    expect(await db().outboxEvent.count()).toBe(6);
 
     // And the new one is deduplicated again.
     const third = resultsOf(await send(w.source.id, [element]))[0]!;
     expect(third).toMatchObject({ outcome: 'DUPLICATE', incidentId: second.incidentId });
+  });
+
+  it('auto-upgrades an unconfirmed incident when a grouped alert carries a higher mapped severity', async () => {
+    const w = await world();
+    await db().appService.update({ where: { id: w.service.id }, data: { defaultSeverity: 'P2' } });
+    const first = resultsOf(
+      await send(w.source.id, [alertFor(w.service.id, { sourceSeverity: 'high' })]),
+    )[0]!;
+    expect(first.outcome).toBe('INCIDENT_CREATED');
+    expect((await db().incident.findUniqueOrThrow({ where: { id: first.incidentId! } })).severity).toBe(
+      'P1',
+    );
+
+    const second = resultsOf(
+      await send(w.source.id, [alertFor(w.service.id, { sourceSeverity: 'critical' })]),
+    )[0]!;
+    expect(second).toMatchObject({ outcome: 'ALERT_GROUPED', incidentId: first.incidentId });
+    expect((await db().incident.findUniqueOrThrow({ where: { id: first.incidentId! } })).severity).toBe(
+      'P0',
+    );
+    expect(
+      await db().auditEvent.count({
+        where: { incidentId: first.incidentId!, eventType: 'SEVERITY_AUTO_ESCALATED' },
+      }),
+    ).toBe(1);
+    expect(
+      await db().notification.count({
+        where: { incidentId: first.incidentId!, eventType: 'SEVERITY_AUTO_ESCALATED' },
+      }),
+    ).toBe(1);
+    expect(
+      await db().outboxEvent.count({
+        where: { aggregateId: first.incidentId!, eventType: 'SLA_EVALUATION_REQUESTED' },
+      }),
+    ).toBe(2);
+  });
+
+  it('does not overwrite a human-confirmed severity and emits SEVERITY_UPGRADE_SUGGESTED instead', async () => {
+    const w = await world();
+    const first = resultsOf(
+      await send(w.source.id, [alertFor(w.service.id, { sourceSeverity: 'warning' })]),
+    )[0]!;
+    await db().incident.update({
+      where: { id: first.incidentId! },
+      data: {
+        status: 'MITIGATING',
+        severityConfirmedById: w.admin.id,
+        severityConfirmTimestamp: new Date(),
+      },
+    });
+
+    const second = resultsOf(
+      await send(w.source.id, [alertFor(w.service.id, { sourceSeverity: 'critical' })]),
+    )[0]!;
+    expect(second).toMatchObject({ outcome: 'ALERT_GROUPED', incidentId: first.incidentId });
+    expect((await db().incident.findUniqueOrThrow({ where: { id: first.incidentId! } })).severity).toBe(
+      'P2',
+    );
+    expect(
+      await db().auditEvent.count({
+        where: { incidentId: first.incidentId!, eventType: 'SEVERITY_AUTO_ESCALATED' },
+      }),
+    ).toBe(0);
+    expect(
+      await db().notification.count({
+        where: { incidentId: first.incidentId!, eventType: 'SEVERITY_UPGRADE_SUGGESTED' },
+      }),
+    ).toBe(1);
+  });
+
+  it('never auto-upgrades on an unlabeled default fallback or auto-downgrades on lower severity', async () => {
+    const w = await world();
+    await db().appService.update({ where: { id: w.service.id }, data: { defaultSeverity: 'P0' } });
+    const first = resultsOf(
+      await send(w.source.id, [alertFor(w.service.id, { sourceSeverity: 'warning' })]),
+    )[0]!;
+    expect((await db().incident.findUniqueOrThrow({ where: { id: first.incidentId! } })).severity).toBe(
+      'P2',
+    );
+
+    // Unlabeled alert falls back to service.defaultSeverity (P0), but must not auto-upgrade.
+    await send(w.source.id, [alertFor(w.service.id)]);
+    // Lower-severity alert (info -> P3) must never auto-downgrade.
+    await send(w.source.id, [alertFor(w.service.id, { sourceSeverity: 'info' })]);
+
+    expect((await db().incident.findUniqueOrThrow({ where: { id: first.incidentId! } })).severity).toBe(
+      'P2',
+    );
+    expect(
+      await db().auditEvent.count({
+        where: { incidentId: first.incidentId!, eventType: 'SEVERITY_AUTO_ESCALATED' },
+      }),
+    ).toBe(0);
   });
 
   it('still reports a duplicate for an incident that is acknowledged or mitigating', async () => {

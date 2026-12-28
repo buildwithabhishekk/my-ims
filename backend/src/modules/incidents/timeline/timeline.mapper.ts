@@ -75,6 +75,7 @@ const DETAILS: Record<IncidentEventType, DetailsBuilder> = {
     autoAssigned: flag(metadata, 'autoAssigned'),
   }),
   SEVERITY_CONFIRMED: texts('from', 'to', 'statusFrom', 'statusTo'),
+  SEVERITY_AUTO_ESCALATED: texts('from', 'to', 'alertId', 'alertSourceId'),
   COMMENT_ADDED: (metadata, user) => {
     const comment = asMetadata(metadata.comment);
     return {

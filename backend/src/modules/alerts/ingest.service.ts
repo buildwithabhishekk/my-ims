@@ -4,7 +4,12 @@ import { runInTransaction, type TransactionClient } from '../../infra/db/prisma.
 import { enqueueOutbox, OUTBOX_EVENT_TYPES } from '../../infra/jobs/index.js';
 import { logger } from '../../shared/observability/logger.js';
 import { getServiceConfig, type ServiceConfig } from '../appService/index.js';
-import { createIncident, hasUnresolvedIncident } from '../incidents/index.js';
+import {
+  autoEscalateIncidentSeverity,
+  createIncident,
+  hasUnresolvedIncident,
+} from '../incidents/index.js';
+import { enqueueNotification } from '../notifications/index.js';
 import { normalizeAlert, type NormalizedAlert } from './alert-input.js';
 import {
   findAlertByActiveKey,
@@ -21,7 +26,7 @@ import {
   type ItemOutcome,
 } from './ingest.types.js';
 import { mapDatabaseOutage } from './outage.js';
-import { resolveInitialSeverity } from './severity.js';
+import { isHigherSeverity, resolveMappedSeverity } from './severity.js';
 import type { IngestHandler, VerifiedAlertContext } from './webhook.types.js';
 
 export type IngestDeps = {
@@ -146,11 +151,11 @@ async function createOrDuplicate(tx: TransactionClient, p: PreparedAlert): Promi
   const text = deriveIncidentText(p.alert);
   if (text === null) return rejected('ALERT_INVALID', 'name or summary is required');
 
-  const severity = resolveInitialSeverity(
+  const mappedSeverity = resolveMappedSeverity(
     p.context.alertSource.configuration,
     p.alert.sourceSeverity,
-    p.service.defaultSeverity,
   );
+  const severity = mappedSeverity ?? p.service.defaultSeverity;
 
   // Serialize concurrent alerts for the same (teamId, affectedServiceId) inside this tx
   // so two workers never race into `createIncident` and abort the Postgres transaction.
@@ -158,32 +163,44 @@ async function createOrDuplicate(tx: TransactionClient, p: PreparedAlert): Promi
     SELECT pg_advisory_xact_lock(hashtext(${`${p.service.teamId}:${p.service.id}`}))
   `;
 
-  // Check if service has an existing non-resolved incident + Unique constraint on [service, team]
-  let incident = await hasUnresolvedIncident(tx, p.service.id, p.service.teamId);
+  // Check if service has an existing non-resolved incident + Unique constraint on [teamId, affectedServiceId]
+  const existingIncident = await hasUnresolvedIncident(tx, p.service.id, p.service.teamId);
 
-  const isNewIncident = !incident;
-  // No - create an incident & audit event : INCIDENT_CREATED
-  if (!incident) {
-    incident = await createIncident(tx, {
+  const isNewIncident = existingIncident === null;
+  let incidentId: string;
+
+  // No - create an incident, audit event, immediate INCIDENT_CREATED notification & SLA evaluation
+  if (isNewIncident) {
+    const created = await createIncident(tx, {
       ...text,
       severity,
       teamId: p.service.teamId,
       affectedServiceId: p.service.id,
     });
+    incidentId = created.id;
 
-    await appendAuditEvent(tx, {
-      incidentId: incident.id,
+    const createdAuditId = await appendAuditEvent(tx, {
+      incidentId,
       eventType: 'INCIDENT_CREATED',
       actorId: null,
-      metadata: { incidentId: incident.id },
+      metadata: { incidentId },
+    });
+
+    await enqueueNotification(tx, {
+      eventType: 'INCIDENT_CREATED',
+      occurrenceId: createdAuditId,
+      incidentId,
+      requestId: p.context.requestId,
     });
 
     await enqueueOutbox(tx, {
       eventType: OUTBOX_EVENT_TYPES.SLA_EVALUATION_REQUESTED,
       aggregateType: 'INCIDENT',
-      aggregateId: incident.id,
-      payload: { incidentId: incident.id, requestId: p.context.requestId },
+      aggregateId: incidentId,
+      payload: { incidentId, requestId: p.context.requestId },
     });
+  } else {
+    incidentId = existingIncident.id;
   }
 
   const alert = await insertAlert(tx, {
@@ -192,27 +209,92 @@ async function createOrDuplicate(tx: TransactionClient, p: PreparedAlert): Promi
     initialSeverity: severity,
     originalPayload: p.originalPayload,
     alertSourceId,
-    incidentId: incident.id,
+    incidentId,
   });
 
   await appendAuditEvent(tx, {
-    incidentId: incident.id,
+    incidentId,
     eventType: 'ALERT_RECEIVED',
     actorId: null,
     metadata: { alertId: alert.id },
   });
 
+  // Monotonic high-water-mark severity escalation for grouped alerts with an explicit source mapping.
+  // Unlabeled alerts (falling back to service.defaultSeverity) never auto-upgrade here; they are
+  // evaluated asynchronously by AI_TRIAGE (Tier 2 advisory suggestion).
+  if (
+    !isNewIncident &&
+    mappedSeverity !== null &&
+    isHigherSeverity(mappedSeverity, existingIncident.severity)
+  ) {
+    if (existingIncident.severityConfirmedById === null) {
+      const upgraded = await autoEscalateIncidentSeverity(
+        tx,
+        incidentId,
+        existingIncident.severity,
+        mappedSeverity,
+      );
+      if (upgraded) {
+        const escalatedAuditId = await appendAuditEvent(tx, {
+          incidentId,
+          eventType: 'SEVERITY_AUTO_ESCALATED',
+          actorId: null,
+          metadata: {
+            from: existingIncident.severity,
+            to: mappedSeverity,
+            alertId: alert.id,
+            alertSourceId,
+          },
+        });
+
+        await enqueueOutbox(tx, {
+          eventType: OUTBOX_EVENT_TYPES.SLA_EVALUATION_REQUESTED,
+          aggregateType: 'INCIDENT',
+          aggregateId: incidentId,
+          payload: { incidentId, requestId: p.context.requestId },
+        });
+
+        await enqueueNotification(tx, {
+          eventType: 'SEVERITY_AUTO_ESCALATED',
+          occurrenceId: escalatedAuditId,
+          incidentId,
+          alertSourceId,
+          requestId: p.context.requestId,
+          details: {
+            fromSeverity: existingIncident.severity,
+            toSeverity: mappedSeverity,
+            escalationSource: 'ALERT_SOURCE',
+          },
+        });
+      }
+    } else {
+      // Respect human-confirmed severity (I4/I5): never silently overwrite; alert responders instead.
+      await enqueueNotification(tx, {
+        eventType: 'SEVERITY_UPGRADE_SUGGESTED',
+        occurrenceId: alert.id,
+        incidentId,
+        alertSourceId,
+        requestId: p.context.requestId,
+        details: {
+          fromSeverity: existingIncident.severity,
+          suggestedSeverity: mappedSeverity,
+          escalationSource: 'ALERT_SOURCE',
+        },
+      });
+    }
+  }
+
   await enqueueOutbox(tx, {
     eventType: OUTBOX_EVENT_TYPES.ALERT_TRIAGE_REQUESTED,
     aggregateType: 'ALERT',
     aggregateId: alert.id,
-    payload: { alertId: alert.id, incidentId: incident.id, requestId: p.context.requestId },
+    payload: { alertId: alert.id, incidentId, requestId: p.context.requestId },
   });
 
   return {
     outcome: isNewIncident ? 'INCIDENT_CREATED' : 'ALERT_GROUPED',
     alertId: alert.id,
-    incidentId: incident.id,
+    incidentId,
     error: null,
   };
 }

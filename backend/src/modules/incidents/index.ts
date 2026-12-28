@@ -1,6 +1,7 @@
 export { createIncidentsRouter } from './incidents.routes.js';
 export {
   assertCanAccessIncident,
+  autoEscalateIncidentSeverity,
   createIncident,
   hasUnresolvedIncident,
 } from './incident.service.js';

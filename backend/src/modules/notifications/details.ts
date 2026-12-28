@@ -14,6 +14,10 @@ export const NOTIFICATION_DETAIL_LABELS = {
   userName: 'User',
   attemptCount: 'Attempts',
   latestAction: 'Latest action',
+  fromSeverity: 'Previous severity',
+  toSeverity: 'New severity',
+  suggestedSeverity: 'Suggested severity',
+  escalationSource: 'Source',
 } as const;
 
 export type NotificationDetailKey = keyof typeof NOTIFICATION_DETAIL_LABELS;

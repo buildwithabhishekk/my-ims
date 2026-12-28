@@ -15,6 +15,14 @@ export const TEMPLATES: Record<NotificationEventType, Template> = {
     label: 'Severity confirmed',
     summary: 'The severity of the incident was confirmed.',
   },
+  SEVERITY_AUTO_ESCALATED: {
+    label: 'Incident severity auto-escalated',
+    summary: 'A higher-severity alert escalated the severity of the incident.',
+  },
+  SEVERITY_UPGRADE_SUGGESTED: {
+    label: 'Severity upgrade suggested',
+    summary: 'A higher severity was detected for this incident; responder review is recommended.',
+  },
   SOURCE_ALERT_RESOLVED: {
     label: 'Source alert resolved',
     summary: 'The alert source reported that its alert is resolved.',

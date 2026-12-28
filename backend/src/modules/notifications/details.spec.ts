@@ -44,4 +44,27 @@ describe('notification details', () => {
   it('renders no detail lines when there are none', () => {
     expect(renderMessage('INVESTIGATION_REQUEST_BLOCKED', {}).text).not.toContain('Attempts');
   });
+
+  it('round-trips and renders severity auto-escalation and upgrade suggestion details', () => {
+    const payload = detailsToPayload({
+      fromSeverity: 'P1',
+      toSeverity: 'P0',
+      suggestedSeverity: 'P0',
+      escalationSource: 'ALERT_SOURCE',
+    });
+    expect(detailsFromPayload(payload)).toEqual({
+      fromSeverity: 'P1',
+      toSeverity: 'P0',
+      suggestedSeverity: 'P0',
+      escalationSource: 'ALERT_SOURCE',
+    });
+    const { text } = renderMessage(
+      'SEVERITY_AUTO_ESCALATED',
+      { incidentTitle: 'DB down', severity: 'P0' },
+      { fromSeverity: 'P1', toSeverity: 'P0', escalationSource: 'ALERT_SOURCE' },
+    );
+    expect(text).toContain('Previous severity: P1');
+    expect(text).toContain('New severity: P0');
+    expect(text).toContain('Source: ALERT_SOURCE');
+  });
 });

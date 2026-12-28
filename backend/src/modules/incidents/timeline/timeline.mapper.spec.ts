@@ -46,6 +46,11 @@ const CASES: Case[] = [
   ],
   ['SEVERITY_CONFIRMED', SEV, SEV],
   [
+    'SEVERITY_AUTO_ESCALATED',
+    { from: 'P1', to: 'P0', alertId: 'a1', alertSourceId: 's1' },
+    { from: 'P1', to: 'P0', alertId: 'a1', alertSourceId: 's1' },
+  ],
+  [
     'COMMENT_ADDED',
     { comment: { id: 'c1', title: null, body: 'hello', authorId: A, createdAt: TS } },
     { comment: { id: 'c1', title: null, body: 'hello', author: alice, createdAt: TS } },
@@ -73,9 +78,9 @@ const CASES: Case[] = [
 ];
 
 describe('timeline mapper', () => {
-  it('covers every one of the 23 incident event types', () => {
+  it('covers every one of the 24 incident event types', () => {
     expect(CASES.map(([type]) => type).sort()).toEqual([...INCIDENT_EVENT_TYPES].sort());
-    expect(INCIDENT_EVENT_TYPES).toHaveLength(23);
+    expect(INCIDENT_EVENT_TYPES).toHaveLength(24);
   });
 
   it.each(CASES)('maps %s details', (type, metadata, expected) => {

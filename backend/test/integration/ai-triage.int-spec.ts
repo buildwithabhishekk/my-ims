@@ -273,8 +273,16 @@ describe('success (SLICE-10 §4.5)', () => {
       [w.level3.id, w.fallbackAdmin.id].sort(),
     );
     expect(await db().outboxEvent.count({ where: { eventType: 'NOTIFICATION_REQUESTED' } })).toBe(
-      1,
+      2,
     );
+    const upgradeAlerts = await db().notification.findMany({
+      where: { eventType: 'SEVERITY_UPGRADE_SUGGESTED' },
+    });
+    expect(upgradeAlerts).toHaveLength(1);
+    expect(upgradeAlerts[0]).toMatchObject({
+      notificationType: 'ALERT',
+      incidentId: w.incident.id,
+    });
     expect((await db().outboxEvent.findUniqueOrThrow({ where: { id: outboxId } })).status).toBe(
       'SUCCESS',
     );
@@ -668,7 +676,7 @@ describe('idempotency and concurrency (SLICE-10 §8)', () => {
     expect(await auditOf(w.incident.id)).toHaveLength(1);
     expect(await notifications()).toHaveLength(1);
     expect(await db().outboxEvent.count({ where: { eventType: 'NOTIFICATION_REQUESTED' } })).toBe(
-      1,
+      2,
     );
   });
 

@@ -13,10 +13,12 @@ import {
   findUnresolvedIncident,
   insertIncident,
   lockTeamForShare,
+  upgradeUnconfirmedIncidentSeverity,
   type NewIncident,
+  type UnresolvedIncidentSummary,
 } from './incident.repository.js';
 import { assertIncidentAccess, type Db } from './incidents.common.js';
-import type { IncidentDetailResponse, IncidentListItem } from './incidents.types.js';
+import type { IncidentDetailResponse, IncidentListItem, Severity } from './incidents.types.js';
 
 export type IncidentFeedPage = {
   items: IncidentListItem[];
@@ -106,9 +108,25 @@ export async function assertCanAccessIncident(
 }
 
 /**
- * Checks if an incident exists for a [teamId, serviceId] with status UNRESOLVED
+ * Checks if an unresolved incident exists for `(teamId, serviceId)` on the caller's transaction.
  */
+export async function hasUnresolvedIncident(
+  tx: Db,
+  serviceId: string,
+  teamId: string,
+): Promise<UnresolvedIncidentSummary | null> {
+  return await findUnresolvedIncident(tx, serviceId, teamId);
+}
 
-export async function hasUnresolvedIncident(tx: Db, serviceId: string, teamId: string) {
-  return await findUnresolvedIncident(getPrisma(), serviceId, teamId);
+/**
+ * Monotonically upgrades an unconfirmed incident's severity when a higher-severity alert groups
+ * onto it. Never overwrites human-confirmed severities (`severityConfirmedById !== null`).
+ */
+export async function autoEscalateIncidentSeverity(
+  tx: Db,
+  incidentId: string,
+  fromSeverity: Severity,
+  toSeverity: Severity,
+): Promise<boolean> {
+  return await upgradeUnconfirmedIncidentSeverity(tx, incidentId, fromSeverity, toSeverity);
 }

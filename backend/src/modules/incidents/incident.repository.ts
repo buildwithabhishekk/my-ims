@@ -211,11 +211,18 @@ export async function findListRows(db: Db, ids: string[]): Promise<IncidentListR
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
+export type UnresolvedIncidentSummary = {
+  id: string;
+  severity: Severity;
+  status: IncidentStatus;
+  severityConfirmedById: string | null;
+};
+
 export async function findUnresolvedIncident(
   db: Db,
   affectedServiceId: string,
   teamId: string,
-): Promise<{ id: string } | null> {
+): Promise<UnresolvedIncidentSummary | null> {
   return await db.incident.findFirst({
     where: {
       teamId,
@@ -224,6 +231,34 @@ export async function findUnresolvedIncident(
         in: ['OPEN', 'MITIGATING', 'ACKNOWLEDGED'],
       },
     },
-    select: { id: true },
+    select: { id: true, severity: true, status: true, severityConfirmedById: true },
   });
+}
+
+/**
+ * Atomically upgrades an unconfirmed, unresolved incident's severity inside the caller's
+ * transaction. Guarded on `severityConfirmedById: null` and the expected `fromSeverity` so a
+ * concurrent human severity confirmation (I4/I5) or resolution (I8) is never overwritten.
+ */
+export async function upgradeUnconfirmedIncidentSeverity(
+  db: Db,
+  incidentId: string,
+  fromSeverity: Severity,
+  toSeverity: Severity,
+): Promise<boolean> {
+  const updated = await db.incident.updateMany({
+    where: {
+      id: incidentId,
+      severity: fromSeverity,
+      severityConfirmedById: null,
+      status: {
+        in: ['OPEN', 'ACKNOWLEDGED', 'MITIGATING'],
+      },
+    },
+    data: {
+      severity: toSeverity,
+      updatedAt: new Date(),
+    },
+  });
+  return updated.count === 1;
 }
