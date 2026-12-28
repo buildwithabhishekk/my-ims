@@ -260,7 +260,7 @@ const IncidentDetailsPage = () => {
               </div>
 
               <div className="space-y-6 lg:col-span-4">
-                <AiTriageCard triage={incident.aiTriage} />
+                <AiTriageCard triage={incident.aiTriage} currentSeverity={incident.severity} />
               </div>
             </div>
           ) : (

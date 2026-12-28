@@ -151,7 +151,7 @@ export type CommentResponse = {
   createdAt: string;
 };
 
-/** All 23 incident timeline event types; administrative audit events are never returned. */
+/** All 24 incident timeline event types; administrative audit events are never returned. */
 export const INCIDENT_EVENT_TYPES = [
   "ALERT_RECEIVED",
   "ALERT_DUPLICATE",
@@ -163,6 +163,7 @@ export const INCIDENT_EVENT_TYPES = [
   "OPEN",
   "ACKNOWLEDGED",
   "SEVERITY_CONFIRMED",
+  "SEVERITY_AUTO_ESCALATED",
   "COMMENT_ADDED",
   "SLA_WARNING",
   "ESCALATED_L1",

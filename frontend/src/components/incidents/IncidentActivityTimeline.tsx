@@ -9,6 +9,9 @@ import { ErrorBanner, PaginationBar } from "../ui/Primitives";
 const LIMIT = 20;
 
 function getEventBadgeStyle(eventType: IncidentEventType): string {
+  if (eventType === "SEVERITY_AUTO_ESCALATED") {
+    return "bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-300";
+  }
   if (eventType.startsWith("ESCALATED_") || eventType === "SLA_WARNING") {
     return "bg-red-100 text-red-800 dark:bg-red-500/20 dark:text-red-300";
   }
@@ -72,6 +75,33 @@ function renderEventDetails(item: TimelineItem) {
           </p>
         )}
         {body && <p className="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed">{body}</p>}
+      </div>
+    );
+  }
+
+  if (item.eventType === "SEVERITY_AUTO_ESCALATED") {
+    const from = typeof details.from === "string" ? details.from : null;
+    const to = typeof details.to === "string" ? details.to : null;
+    const alertId = typeof details.alertId === "string" ? details.alertId : null;
+    const sourceId =
+      typeof details.alertSourceId === "string" ? details.alertSourceId : null;
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-orange-800 dark:text-orange-300">
+        {from && to && (
+          <span className="font-mono font-bold">
+            {from} → {to}
+          </span>
+        )}
+        {alertId && (
+          <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">
+            Alert: {alertId}
+          </span>
+        )}
+        {sourceId && (
+          <span className="font-mono text-[11px] text-gray-500 dark:text-gray-400">
+            Source: {sourceId}
+          </span>
+        )}
       </div>
     );
   }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NavLink } from "react-router";
 import {
   BellOff,
+  BookOpen,
   Building2,
   ChevronsRight,
   Home,
@@ -163,6 +164,12 @@ const Sidebar = ({ user }: { user: User | null | undefined }) => {
               to="/system/policies"
               Icon={Shield}
               title="Escalation Policies"
+              open={open}
+            />
+            <SidebarItem
+              to="/system/knowledge"
+              Icon={BookOpen}
+              title="Knowledge Base"
               open={open}
             />
             <SidebarItem

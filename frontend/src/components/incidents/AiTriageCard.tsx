@@ -1,10 +1,28 @@
-import { CircleAlert, Clock, Sparkles } from "lucide-react";
-import type { AiTriage } from "../../features/incidents.types";
+import { CircleAlert, Clock, Sparkles, TriangleAlert } from "lucide-react";
+import type { AiTriage, Severity } from "../../features/incidents.types";
 import { SeverityBadge } from "../ui/Primitives";
 
-const AiTriageCard = ({ triage }: { triage: AiTriage }) => {
+const SEVERITY_RANK: Record<Severity, number> = {
+  P0: 0,
+  P1: 1,
+  P2: 2,
+  P3: 3,
+};
+
+const AiTriageCard = ({
+  triage,
+  currentSeverity,
+}: {
+  triage: AiTriage;
+  currentSeverity?: Severity;
+}) => {
   const confidencePct =
     triage.confidence !== null ? Math.round(triage.confidence * 100) : null;
+  const suggestsUpgrade =
+    triage.status === "COMPLETED" &&
+    currentSeverity !== undefined &&
+    triage.suggestedSeverity !== null &&
+    SEVERITY_RANK[triage.suggestedSeverity] < SEVERITY_RANK[currentSeverity];
 
   return (
     <section className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-xs dark:border-gray-800 dark:bg-gray-900">
@@ -42,6 +60,20 @@ const AiTriageCard = ({ triage }: { triage: AiTriage }) => {
 
       {triage.status === "COMPLETED" && (
         <div className="space-y-3">
+          {suggestsUpgrade && triage.suggestedSeverity && currentSeverity && (
+            <div className="flex items-start gap-2 rounded-lg border border-orange-300 bg-orange-50 p-2.5 text-xs text-orange-900 dark:border-orange-500/40 dark:bg-orange-950/35 dark:text-orange-200">
+              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-600 dark:text-orange-400" />
+              <span>
+                AI suggests{" "}
+                <strong className="font-mono">
+                  {triage.suggestedSeverity}
+                </strong>{" "}
+                (higher than current{" "}
+                <strong className="font-mono">{currentSeverity}</strong>).
+                Review and confirm via Actions.
+              </span>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 dark:border-gray-800 dark:bg-gray-950/60">
               <span className="block text-[11px] text-gray-500 dark:text-gray-400">

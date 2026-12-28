@@ -151,6 +151,10 @@ export const router = createBrowserRouter([
             path: "incidents",
             ...lazyPage(() => import("../pages/system/DeadIncidentsPage")),
           },
+          {
+            path: "knowledge",
+            ...lazyPage(() => import("../pages/system/KnowledgeBasePage")),
+          },
         ],
       },
       { path: "*", Component: NotFoundPage },

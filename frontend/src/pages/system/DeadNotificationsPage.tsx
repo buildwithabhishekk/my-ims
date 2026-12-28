@@ -3,12 +3,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BellOff,
   Check,
+  CircleCheck,
+  Clock,
   Copy,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
   Terminal,
 } from "lucide-react";
 import { api } from "../../lib/api";
+import { useNotificationCircuitStatus } from "../../features/system.api";
 import { ErrorBanner } from "../../components/ui/Primitives";
 
 interface DeadLetterNotificationItem {
@@ -26,6 +30,8 @@ interface DeadLetterNotificationItem {
 const NOTIFICATION_EVENT_FILTERS = [
   "ALL",
   "INCIDENT_CREATED",
+  "SEVERITY_AUTO_ESCALATED",
+  "SEVERITY_UPGRADE_SUGGESTED",
   "ASSIGNED",
   "SLA_WARNING",
   "ESCALATED_L1",
@@ -48,6 +54,8 @@ const DeadNotificationsPage = () => {
   const [redriveId, setRedriveId] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [redrivenId, setRedrivenId] = useState<string | null>(null);
+
+  const circuitQuery = useNotificationCircuitStatus();
 
   const dlqQuery = useQuery({
     queryKey: ["system", "dead-notifications", eventFilter],
@@ -112,13 +120,99 @@ const DeadNotificationsPage = () => {
 
         <button
           type="button"
-          onClick={() => dlqQuery.refetch()}
+          onClick={() => {
+            dlqQuery.refetch();
+            circuitQuery.refetch();
+          }}
           className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Refresh Queue
         </button>
       </div>
+
+      {circuitQuery.data && circuitQuery.data.status === "OPEN" && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-900 dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-200"
+        >
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold">
+                  Email Provider Circuit Breaker: OPEN
+                </span>
+                {circuitQuery.data.reason && (
+                  <span className="rounded bg-red-200/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-red-900 dark:bg-red-500/25 dark:text-red-100">
+                    {circuitQuery.data.reason}
+                  </span>
+                )}
+                <span className="font-mono text-[10px] opacity-80">
+                  Trips: {circuitQuery.data.consecutiveTrips}
+                </span>
+              </div>
+              <p className="leading-relaxed">
+                Outbound notifications via Resend are temporarily paused and kept{" "}
+                <code className="font-mono">REQUESTED</code> to prevent a DLQ
+                flood.
+                {circuitQuery.data.openUntil
+                  ? ` Next recovery probe scheduled at ${new Date(circuitQuery.data.openUntil).toLocaleString()}.`
+                  : ""}
+              </p>
+              {circuitQuery.data.openedAt && (
+                <p className="font-mono text-[10px] opacity-75">
+                  Opened: {new Date(circuitQuery.data.openedAt).toLocaleString()}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {circuitQuery.data && circuitQuery.data.status === "HALF_OPEN" && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <div className="space-y-0.5">
+            <p className="font-bold">
+              Email Provider Circuit Breaker: HALF-OPEN (Probing Recovery)
+            </p>
+            <p>
+              One worker replica is probing Resend connectivity before resuming
+              queued deliveries (reason:{" "}
+              <code className="font-mono">
+                {circuitQuery.data.reason ?? "UNKNOWN"}
+              </code>
+              , trips: {circuitQuery.data.consecutiveTrips}).
+            </p>
+          </div>
+        </div>
+      )}
+
+      {circuitQuery.data && circuitQuery.data.status === "CLOSED" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/25 dark:text-emerald-200">
+          <div className="flex items-center gap-2">
+            <CircleCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span className="font-semibold">
+              Email Provider Circuit Breaker: CLOSED
+            </span>
+            <span className="text-emerald-800/80 dark:text-emerald-300/80">
+              Resend deliveries operational.
+            </span>
+          </div>
+          {circuitQuery.data.recentFailures > 0 && (
+            <span className="rounded bg-amber-200/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
+              Recent failures in window: {circuitQuery.data.recentFailures}
+            </span>
+          )}
+        </div>
+      )}
+
+      {circuitQuery.isError && (
+        <div className="rounded-xl border border-gray-200 bg-gray-50 px-4 py-2 text-[11px] text-gray-500 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400">
+          Circuit breaker telemetry unavailable ({circuitQuery.error.message}).
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900">
         <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
