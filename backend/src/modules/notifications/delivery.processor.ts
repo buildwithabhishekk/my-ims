@@ -25,6 +25,8 @@ import { detailsFromPayload } from './details.js';
 import {
   LEGACY_ALERT_SOURCE_BLOCKED_EVENT,
   NO_RECIPIENTS_REASON,
+  NOTIFICATION_MAX_DELIVERY_AGE_MS,
+  STALE_EXPIRED_REASON,
 } from './notifications.constants.js';
 import { recordNotification } from './record-notification.js';
 import { renderMessage } from './templates.js';
@@ -38,6 +40,8 @@ export type DeliveryDeps = {
   now?: () => Date;
   /** Optional distributed circuit breaker to stop retry storms and alert admins out-of-band. */
   circuitBreaker?: EmailCircuitBreaker;
+  /** Maximum notification age (defaults to 24h, matching Resend's Idempotency-Key retention). */
+  maxDeliveryAgeMs?: number;
 };
 
 const uuid = z.uuid();
@@ -73,14 +77,15 @@ async function materializeLegacyBlockedNotice(input: ProcessorInput): Promise<st
   });
 }
 
-function isNoRecipientsFailure(row: StoredNotification): boolean {
+function failureReasonOf(row: StoredNotification): string | null {
   const response = row.providerResponse;
-  return (
-    typeof response === 'object' &&
-    response !== null &&
-    !Array.isArray(response) &&
-    response.reason === NO_RECIPIENTS_REASON
-  );
+  if (typeof response !== 'object' || response === null || Array.isArray(response)) return null;
+  return typeof response.reason === 'string' ? response.reason : null;
+}
+
+function isQuietTerminalFailure(row: StoredNotification): boolean {
+  const reason = failureReasonOf(row);
+  return reason === NO_RECIPIENTS_REASON || reason === STALE_EXPIRED_REASON;
 }
 
 /** The error to throw (so the SLICE-08 wrapper retries or dead-letters), and its receipt. */
@@ -151,8 +156,11 @@ export function createNotificationProcessor(deps: DeliveryDeps): OutboxProcessor
         return true;
       }
       if (row.deliveryStatus === 'FAILED') {
-        if (isNoRecipientsFailure(row)) {
-          log.info({ outcome: 'no_recipients' }, 'Notification has no recipients; nothing to send');
+        if (isQuietTerminalFailure(row)) {
+          log.info(
+            { outcome: failureReasonOf(row) === STALE_EXPIRED_REASON ? 'stale_expired' : 'no_recipients' },
+            'Notification already settled without send',
+          );
           return true;
         }
         throw new NonRetryableJobError('BUSINESS_RULE_VIOLATION', 'Notification already failed');
@@ -175,6 +183,21 @@ export function createNotificationProcessor(deps: DeliveryDeps): OutboxProcessor
     const row = (await findNotification(db, notificationId))!;
     let deferredByCircuit = false;
     try {
+      const maxDeliveryAgeMs = deps.maxDeliveryAgeMs ?? NOTIFICATION_MAX_DELIVERY_AGE_MS;
+      const ageMs = clock().getTime() - row.createdAt.getTime();
+      if (ageMs > maxDeliveryAgeMs) {
+        await finishAttempt(db, notificationId, clock(), {
+          to: 'FAILED',
+          providerResponse: { reason: STALE_EXPIRED_REASON, maxAgeMs: maxDeliveryAgeMs },
+          countAttempt: false,
+        });
+        log.warn(
+          { eventType: row.eventType, ageMs, maxDeliveryAgeMs, outcome: 'stale_expired' },
+          'Notification exceeded 24h delivery and Resend idempotency window; skipped send',
+        );
+        return;
+      }
+
       const emails = await findRecipientEmails(db, row.recipients);
       if (emails.length === 0) {
         await finishAttempt(db, notificationId, clock(), {

@@ -181,7 +181,7 @@ export async function createInvestigation(
       throw new TooManyRequestsError(
         decision.reason === 'DAILY_BUDGET_EXCEEDED'
           ? 'Daily AI investigation budget reached; try again tomorrow'
-          : 'Incident investigation run cap reached for the current 24-hour window',
+          : 'Incident investigation run cap reached for the current window',
         decision.reason,
         decision.retryAfterSeconds ?? secondsUntilNextUtcDay(),
       );

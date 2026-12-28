@@ -10,6 +10,7 @@ import { classifyError } from '../../infra/jobs/errors.js';
 import { logger } from '../../shared/observability/logger.js';
 import { enqueueNotification } from '../notifications/index.js';
 import { AiProviderError, type AiProvider } from './ai-provider.js';
+import type { AiResultCache } from './ai-result-cache.js';
 import {
   hasNoAllowedContext,
   projectPostmortemInput,
@@ -36,6 +37,8 @@ export type PostmortemDeps = {
   /** Total execution attempts per job (SLICE-08); the last failed attempt ends in `FAILED`. */
   maxAttempts: number;
   now?: () => Date;
+  /** Optional crash-recovery cache preventing duplicate Gemini calls if worker crashes pre-commit. */
+  resultCache?: AiResultCache;
 };
 
 const payloadSchema = z.object({
@@ -92,23 +95,32 @@ export function createPostmortemProcessor(deps: PostmortemDeps): OutboxProcessor
       if (hasNoAllowedContext(source)) throw new InsufficientContextError();
 
       const providerInput = projectPostmortemInput(source);
-      let generated;
-      try {
-        generated = await deps.provider.generate({
-          instructions: POSTMORTEM_INSTRUCTIONS,
-          input: providerInput,
-        });
-      } catch (error) {
-        throw error instanceof AiProviderError ? toJobError(error) : error;
+      const cacheKey = `postmortem:${postmortemId}`;
+      const cached = await deps.resultCache?.get(cacheKey);
+      let generated = cached ?? undefined;
+      if (generated === undefined) {
+        try {
+          generated = await deps.provider.generate({
+            instructions: POSTMORTEM_INSTRUCTIONS,
+            input: providerInput,
+          });
+        } catch (error) {
+          throw error instanceof AiProviderError ? toJobError(error) : error;
+        }
       }
 
       const output = parsePostmortemOutput(generated.text);
       if (!output.ok) {
+        if (cached) await deps.resultCache?.del(cacheKey);
         logger.warn(
           { postmortemId, incidentId, requestId, fields: output.fields, outcome: 'invalid_output' },
           'Model output failed validation',
         );
         throw new OutputInvalidError();
+      }
+
+      if (!cached) {
+        await deps.resultCache?.set(cacheKey, generated);
       }
 
       const generatedAt = clock();
@@ -141,12 +153,15 @@ export function createPostmortemProcessor(deps: PostmortemDeps): OutboxProcessor
         return true;
       });
 
+      await deps.resultCache?.del(cacheKey);
+
       logger.info(
         {
           postmortemId,
           incidentId,
           requestId,
           model: generated.model,
+          fromCache: cached !== null && cached !== undefined,
           outcome: stored ? 'generated' : 'lost_race',
           durationMs: Date.now() - started,
         },

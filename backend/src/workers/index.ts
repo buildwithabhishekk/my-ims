@@ -18,6 +18,7 @@ import {
   createInvestigationProcessor,
   createNoopAiProvider,
   createPostmortemProcessor,
+  createRedisAiResultCache,
   runInvestigationRetention,
 } from '../modules/ai/index.js';
 import {
@@ -83,16 +84,26 @@ export function startWorkers(): JobsRuntime {
           requestTimeoutMs: ai.requestTimeoutMs,
         });
 
+  const aiResultCache = ai.provider === 'gemini' ? createRedisAiResultCache() : undefined;
+
   // SLICE-10: advisory alert triage.
   registerProcessor(
     QUEUES.AI_TRIAGE,
-    createAlertTriageProcessor({ provider: aiProvider, maxAttempts: jobs.executionAttempts }),
+    createAlertTriageProcessor({
+      provider: aiProvider,
+      maxAttempts: jobs.executionAttempts,
+      ...(aiResultCache ? { resultCache: aiResultCache } : {}),
+    }),
   );
 
   // SLICE-11: postmortem generation.
   registerProcessor(
     QUEUES.POSTMORTEM,
-    createPostmortemProcessor({ provider: aiProvider, maxAttempts: jobs.executionAttempts }),
+    createPostmortemProcessor({
+      provider: aiProvider,
+      maxAttempts: jobs.executionAttempts,
+      ...(aiResultCache ? { resultCache: aiResultCache } : {}),
+    }),
   );
 
   // SLICE-12: advisory investigation briefs.

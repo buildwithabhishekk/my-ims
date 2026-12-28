@@ -22,7 +22,16 @@ export const GEMINI_FALLBACK_MODELS = [
 ] as const;
 export const AI_MAX_RETRY_AFTER_MS = 10 * MINUTE_MS;
 
+/** Short-lived Valkey crash-recovery TTL (15 minutes) for validated LLM responses prior to DB commit. */
+export const AI_RESULT_CACHE_TTL_SECONDS = 15 * 60;
+
 export const POSTMORTEM_TEXT_MAX = 20_000;
+
+/**
+ * Minimum AI triage confidence required to emit a team-wide `SEVERITY_UPGRADE_SUGGESTED` alert
+ * when `suggestedSeverity` exceeds the incident's current severity. AI never mutates severity.
+ */
+export const TRIAGE_UPGRADE_SUGGESTION_MIN_CONFIDENCE = 0.75;
 
 export const TRIAGE_LIMITS = {
   categoryMax: 100,
@@ -82,7 +91,8 @@ export const DEFAULT_COST_GATE_CONFIG = {
   alertSurgeAbsoluteDelta: 5,
   alertSurgeMultiplier: 2,
   maxRunsPerIncidentWindow: 5,
-  incidentRunWindowMs: DAY_MS,
+  /** 6-hour rolling per-incident window (one on-call shift / typical P3 lifespan); dailyBudgetUsd caps 24h spend. */
+  incidentRunWindowMs: 6 * HOUR_MS,
   dailyBudgetUsd: 5.0,
 } as const;
 

@@ -101,6 +101,27 @@ export function countRecentInvestigationsForIncident(
 }
 
 /**
+ * Finds the oldest counted investigation inside the active rolling window so `INCIDENT_RUN_CAP_REACHED`
+ * can compute an exact `Retry-After` instead of falling back to UTC midnight.
+ */
+export async function findOldestRecentInvestigationAt(
+  db: InvestigationGateDb,
+  incidentId: string,
+  since: Date,
+): Promise<Date | null> {
+  const row = await db.investigation.findFirst({
+    where: {
+      incidentId,
+      status: { in: ['REQUESTED', 'RUNNING', 'COMPLETED'] },
+      createdAt: { gte: since },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { createdAt: true },
+  });
+  return row?.createdAt ?? null;
+}
+
+/**
  * Sums total `estimatedCostUsd` across all investigations created since `since` (typically start of UTC day).
  * - Enforces the global daily LLM spend guardrail (Stage 4) before firing new Gemini API requests.
  * - Side effects: Single aggregate SUM query on `Investigation`.

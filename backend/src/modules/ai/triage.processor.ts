@@ -9,7 +9,9 @@ import {
 import { classifyError } from '../../infra/jobs/errors.js';
 import { logger } from '../../shared/observability/logger.js';
 import { enqueueNotification } from '../notifications/index.js';
+import { TRIAGE_UPGRADE_SUGGESTION_MIN_CONFIDENCE } from './ai.constants.js';
 import { AiProviderError, type AiProvider } from './ai-provider.js';
+import type { AiResultCache } from './ai-result-cache.js';
 import { toJobError } from './provider-job-error.js';
 import { projectAllowedFields } from './triage.allowlist.js';
 import { parseTriageOutput } from './triage.output.js';
@@ -17,6 +19,7 @@ import { TRIAGE_INSTRUCTIONS } from './triage.prompt.js';
 import {
   ensurePendingTriage,
   findAlertForTriage,
+  findIncidentSeverityState,
   lockTriageStatus,
   markTriageFailed,
   storeRawOutput,
@@ -28,6 +31,8 @@ export type TriageDeps = {
   /** Total execution attempts per job (SLICE-08); the last failed attempt ends in `FAILED`. */
   maxAttempts: number;
   now?: () => Date;
+  /** Optional crash-recovery cache preventing duplicate Gemini calls if worker crashes pre-commit. */
+  resultCache?: AiResultCache;
 };
 
 const payloadSchema = z.object({
@@ -35,6 +40,9 @@ const payloadSchema = z.object({
   incidentId: z.uuid(),
   requestId: z.string().optional(),
 });
+
+const SEVERITY_RANK = { P0: 0, P1: 1, P2: 2, P3: 3 } as const;
+const UNRESOLVED_STATUSES = new Set(['OPEN', 'ACKNOWLEDGED', 'MITIGATING']);
 
 /** The model answered, but not with a valid triage: retried like any other transient failure. */
 class InvalidModelOutputError extends Error {
@@ -77,24 +85,33 @@ export function createAlertTriageProcessor(deps: TriageDeps): OutboxProcessor {
         throw new NonRetryableJobError('INVALID_PAYLOAD', 'Invalid payload fields: incidentId');
       }
 
-      let generated;
-      try {
-        generated = await deps.provider.generate({
-          instructions: TRIAGE_INSTRUCTIONS,
-          input: projectAllowedFields(alert),
-        });
-      } catch (error) {
-        throw error instanceof AiProviderError ? toJobError(error) : error;
+      const cacheKey = `triage:${alertId}`;
+      const cached = await deps.resultCache?.get(cacheKey);
+      let generated = cached ?? undefined;
+      if (generated === undefined) {
+        try {
+          generated = await deps.provider.generate({
+            instructions: TRIAGE_INSTRUCTIONS,
+            input: projectAllowedFields(alert),
+          });
+        } catch (error) {
+          throw error instanceof AiProviderError ? toJobError(error) : error;
+        }
       }
 
       const output = parseTriageOutput(generated.text);
       if (!output.ok) {
+        if (cached) await deps.resultCache?.del(cacheKey);
         await storeRawOutput(db, alertId, output.raw);
         logger.warn(
           { alertId, incidentId, requestId, fields: output.fields, outcome: 'invalid_output' },
           'Model output failed validation',
         );
         throw new InvalidModelOutputError();
+      }
+
+      if (!cached) {
+        await deps.resultCache?.set(cacheKey, generated);
       }
 
       const storedAt = clock();
@@ -119,8 +136,29 @@ export function createAlertTriageProcessor(deps: TriageDeps): OutboxProcessor {
           incidentId,
           ...(requestId === undefined ? {} : { requestId }),
         });
+        const incidentState = await findIncidentSeverityState(tx, incidentId);
+        if (
+          incidentState !== null &&
+          UNRESOLVED_STATUSES.has(incidentState.status) &&
+          SEVERITY_RANK[output.value.suggestedSeverity] < SEVERITY_RANK[incidentState.severity] &&
+          output.value.confidence >= TRIAGE_UPGRADE_SUGGESTION_MIN_CONFIDENCE
+        ) {
+          await enqueueNotification(tx, {
+            eventType: 'SEVERITY_UPGRADE_SUGGESTED',
+            occurrenceId: auditEventId,
+            incidentId,
+            ...(requestId === undefined ? {} : { requestId }),
+            details: {
+              fromSeverity: incidentState.severity,
+              suggestedSeverity: output.value.suggestedSeverity,
+              escalationSource: 'AI_TRIAGE',
+            },
+          });
+        }
         return true;
       });
+
+      await deps.resultCache?.del(cacheKey);
 
       logger.info(
         {
@@ -128,6 +166,7 @@ export function createAlertTriageProcessor(deps: TriageDeps): OutboxProcessor {
           incidentId,
           requestId,
           model: generated.model,
+          fromCache: cached !== null && cached !== undefined,
           outcome: stored ? 'triaged' : 'lost_race',
           durationMs: Date.now() - started,
         },

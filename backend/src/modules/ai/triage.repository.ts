@@ -1,5 +1,5 @@
 import { Prisma } from '../../generated/prisma/client.js';
-import type { LifecycleStates } from '../../generated/prisma/enums.js';
+import type { IncidentSeverity, IncidentStates, LifecycleStates } from '../../generated/prisma/enums.js';
 import type { TransactionClient } from '../../infra/db/prisma.js';
 import type { TriageAllowedFields } from './triage.allowlist.js';
 import type { TriageOutput } from './triage.output.js';
@@ -19,6 +19,17 @@ export function findAlertForTriage(db: Db, alertId: string): Promise<AlertForTri
       labels: true,
       additionalDetails: true,
     },
+  });
+}
+
+/** Reads the incident's current severity and status to decide if an advisory upgrade alert is due. */
+export function findIncidentSeverityState(
+  db: Db,
+  incidentId: string,
+): Promise<{ severity: IncidentSeverity; status: IncidentStates } | null> {
+  return db.incident.findUnique({
+    where: { id: incidentId },
+    select: { severity: true, status: true },
   });
 }
 

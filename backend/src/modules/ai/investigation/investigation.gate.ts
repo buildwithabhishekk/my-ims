@@ -9,6 +9,7 @@ import {
   countRecentInvestigationsForIncident,
   findActiveInvestigationForIncident,
   findLatestCompletedInvestigation,
+  findOldestRecentInvestigationAt,
   loadIncidentDigestSource,
   sumDailyInvestigationCostUsd,
   type ActiveInvestigationRecord,
@@ -35,6 +36,8 @@ export interface CostGateEvaluationInput {
   activeInvestigation: ActiveInvestigationRecord | null;
   latestCompleted: LatestCompletedInvestigationRecord | null;
   recentIncidentRunCount: number;
+  /** Oldest counted run timestamp inside the rolling incident window (for accurate Retry-After). */
+  oldestRecentRunAt?: Date | null;
   dailySpendUsd: number;
   forceRefresh?: boolean;
   now?: Date;
@@ -82,6 +85,11 @@ export interface CostGateServiceDeps {
     incidentId: string,
     since: Date,
   ) => Promise<number>;
+  findOldestRecentInvestigationAt?: (
+    db: InvestigationGateDb,
+    incidentId: string,
+    since: Date,
+  ) => Promise<Date | null>;
   sumDailyInvestigationCostUsd: (db: InvestigationGateDb, since: Date) => Promise<number>;
   now: () => Date;
 }
@@ -185,12 +193,16 @@ export function evaluateCostGate(
     }
   }
 
-  // Stage 4: Hard per-incident run cap & global daily USD budget (never bypassable)
+  // Stage 4: Hard per-incident rolling window run cap & global daily USD budget (never bypassable)
   if (input.recentIncidentRunCount >= config.maxRunsPerIncidentWindow) {
+    const remainingMs = input.oldestRecentRunAt
+      ? input.oldestRecentRunAt.getTime() + config.incidentRunWindowMs - now.getTime()
+      : config.incidentRunWindowMs;
     return {
       action: 'SKIP_REUSE',
       reason: 'INCIDENT_RUN_CAP_REACHED',
       existingInvestigationId: latestCompleted?.id ?? null,
+      retryAfterSeconds: Math.max(1, Math.ceil(remainingMs / 1000)),
       digest,
     };
   }
@@ -266,6 +278,15 @@ export async function runInvestigationCostGate(
 
   if (!digestSource) return null;
 
+  let oldestRecentRunAt: Date | null = null;
+  if (recentIncidentRunCount >= config.maxRunsPerIncidentWindow) {
+    const oldestFinder =
+      deps?.findOldestRecentInvestigationAt ?? (needsRealDb ? findOldestRecentInvestigationAt : undefined);
+    if (oldestFinder) {
+      oldestRecentRunAt = await oldestFinder(db, params.incidentId, incidentWindowStart);
+    }
+  }
+
   const digest = buildIncidentDigest(digestSource);
 
   return evaluateCostGate(
@@ -274,6 +295,7 @@ export async function runInvestigationCostGate(
       activeInvestigation,
       latestCompleted,
       recentIncidentRunCount,
+      oldestRecentRunAt,
       dailySpendUsd,
       forceRefresh: params.forceRefresh,
       now,

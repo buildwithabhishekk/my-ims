@@ -34,6 +34,12 @@ export const LEGACY_ALERT_SOURCE_BLOCKED_EVENT = 'ALERT_SOURCE_BLOCKED';
 /** Persisted `providerResponse.reason` sentinel when zero active recipients resolve at send time. */
 export const NO_RECIPIENTS_REASON = 'NO_RECIPIENTS';
 
+/** Persisted `providerResponse.reason` sentinel when a notification exceeds Resend's 24h idempotency window. */
+export const STALE_EXPIRED_REASON = 'STALE_EXPIRED';
+
+/** Maximum age (24h) a notification may be delivered; matches Resend's 24h Idempotency-Key retention. */
+export const NOTIFICATION_MAX_DELIVERY_AGE_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Valkey-backed circuit breaker and out-of-band admin alerting defaults for email delivery.
  * Kept in constants so outage protection activates automatically without extra required env vars.

@@ -185,6 +185,23 @@ describe('investigation.gate (4-stage Cost Gate)', () => {
       action: 'SKIP_REUSE',
       reason: 'INCIDENT_RUN_CAP_REACHED',
       existingInvestigationId: 'inv-prev',
+      retryAfterSeconds: Math.ceil(DEFAULT_COST_GATE_CONFIG.incidentRunWindowMs / 1000),
+    });
+
+    const cappedWithOldest = evaluateCostGate({
+      digest,
+      activeInvestigation: null,
+      latestCompleted: null,
+      recentIncidentRunCount: DEFAULT_COST_GATE_CONFIG.maxRunsPerIncidentWindow,
+      oldestRecentRunAt: new Date(NOW.getTime() - (DEFAULT_COST_GATE_CONFIG.incidentRunWindowMs - 120_000)),
+      dailySpendUsd: 0.2,
+      forceRefresh: true,
+      now: NOW,
+    });
+    expect(cappedWithOldest).toMatchObject({
+      action: 'SKIP_REUSE',
+      reason: 'INCIDENT_RUN_CAP_REACHED',
+      retryAfterSeconds: 120,
     });
 
     const overBudget = evaluateCostGate({

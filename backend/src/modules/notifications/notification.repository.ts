@@ -114,6 +114,7 @@ export type StoredNotification = {
   recipients: string[];
   incidentId: string | null;
   providerResponse: Prisma.JsonValue | null;
+  createdAt: Date;
 };
 
 const STORED_SELECT = {
@@ -124,6 +125,7 @@ const STORED_SELECT = {
   recipients: true,
   incidentId: true,
   providerResponse: true,
+  createdAt: true,
 } as const;
 
 export function findNotification(db: Db, id: string): Promise<StoredNotification | null> {
